@@ -60,7 +60,23 @@ the Express API.
 
 ## Environment variables
 
-Create `erp-app/.env.local` to override the defaults:
+Create `erp-app/.env.local` to match the environment you are testing against.
+
+Local development (the web frontend is at `:3000`, backend at `:5000`):
+
+```env
+EXPO_PUBLIC_API_URL=http://192.168.0.103:5000
+EXPO_PUBLIC_AUTH_URL=http://192.168.0.103:3000
+```
+
+Replace `192.168.0.103` with the PC's LAN IP (`ipconfig`) when using a physical
+phone or Android emulator. `localhost` only works for Expo web or the iOS
+simulator on the same machine. Start the web frontend with `npm run dev` and the
+backend with `npm run dev`, then restart Expo with `npx expo start -c` so the new
+env is bundled. Allow Node through Windows Firewall for ports 3000 and 5000 if
+the phone cannot connect.
+
+Production:
 
 ```env
 EXPO_PUBLIC_API_URL=https://api.innerxbd.com
@@ -72,6 +88,21 @@ EXPO_PUBLIC_AUTH_URL=https://erp.innerxbd.com
 
 Never commit `.env.local`.
 
+### Login troubleshooting
+
+- `Invalid origin` or `403`: redeploy the web frontend so `erp/src/lib/auth.ts`
+  has the `@better-auth/expo` plugin and `trustedOrigins: ["erpapp://"]`.
+  Verify with `curl -i https://erp.innerxbd.com/api/auth/expo-authorization-proxy?authorizationURL=https://example.com`
+  (404 means the updated auth server is not deployed yet).
+- Network error / timeout on a phone: confirm the PC LAN IP is used instead of
+  `localhost`, both dev servers are running, and Windows Firewall allows ports
+  `3000` and `5000`.
+- `Could not create a session token`: check that the auth URL is reachable and
+  that the device clock is correct; the app stores the Better Auth cookie and
+  reads `/api/auth/token` with the `erpapp://` Expo origin header.
+- `Invalid email or password`: the account must exist in the ERP database and
+  use the same credentials as the web login.
+
 ## Screens
 
 | Screen | Purpose |
@@ -79,8 +110,8 @@ Never commit `.env.local`.
 | `app/login.tsx` | Email/password sign-in with Better Auth Expo client; JWT stored in SecureStore |
 | `app/store-select.tsx` | Store picker loaded from `GET /api/stores/woo-options`; only accessible stores appear |
 | `app/(tabs)/index.tsx` | Dashboard with order overview, financial metrics, stock health, sales bars, SteadFast summary, recent orders, top products and reminders |
-| `app/(tabs)/orders.tsx` | Order list with debounced search, status/range/sort chips, pagination and stats |
-| `app/order/[id].tsx` | Order detail: items, customer, courier, notes, timeline, status update, assign employee and add note |
+| `app/(tabs)/orders.tsx` | Order list with debounced search, status/range/sort chips, pagination, stats, selection mode, bulk status, bulk assign and bulk courier booking |
+| `app/order/[id].tsx` | Order detail: items, customer, courier, notes, timeline, status update, full edit dialog, assign employee, add note and send to courier |
 | `app/(tabs)/courier.tsx` | Parcel list, state filters, balance and state totals, quick actions |
 | `app/courier-book.tsx` | Single parcel booking and bulk booking of unbooked WooCommerce orders |
 | `app/courier-track.tsx` | Track by consignment ID, invoice or tracking code with timeline |
@@ -128,7 +159,8 @@ endpoints such as:
 
 - `GET /api/stores/woo-options`
 - `GET /api/dashboard`
-- `GET /api/orders`, `GET /api/orders/:id`, `PATCH /api/orders/:id`
+- `GET /api/orders`, `GET /api/orders/:id`, `PATCH /api/orders/:id`,
+  `POST /api/orders/bulk`, `POST /api/orders/bulk-assign`
 - `GET /api/orders/:id/assignments`, `POST /api/orders/:id/assignments`
 - `POST /api/orders/:id/notes`, `GET /api/orders/:id/timeline`,
   `GET /api/orders/:id/activity`, `GET /api/users/assignable`
@@ -171,17 +203,29 @@ endpoints such as:
 
 ## Design
 
-The app mirrors the web ERP theme instead of a separate mobile style:
+The app follows the web ERP soft UI and HeroUI v3 visual language: translucent
+white soft panels, slate text, indigo/violet accent tiles, pill status badges,
+compact uppercase micro labels, rounded inputs and soft indigo shadows.
 
-- Surfaces: `#f5f6fa` background, `#ffffff` cards, `#e2e8f0` hairline borders.
-- Text: `#0f172a` primary, `#475569` secondary, `#94a3b8` muted.
-- Accent: indigo `#4f46e5`; semantic tones are muted success, warning, danger,
-  info, courier and violet.
-- Spacing uses a 4px scale; cards use 16px radius, inputs 12px, buttons 8px.
-- Lucide line icons at 16–20px with 1.5 stroke; no emoji, gradients, glows or
-  decorative animations.
+> HeroUI v3 (`@heroui/react`) is a DOM-only web package and cannot be mounted
+> inside React Native. The app mirrors the web HeroUI v3 tokens, component
+> patterns and interaction flow instead of using the web package directly.
+
+- Background: soft gradient `#f7f8fd → #f5f6fa → #f4f7fb`; auth page uses the
+  web-like `#fafaff → #f4f5fb → #f7f7fc` gradient with faint indigo/sky/pink
+  orbs, gradient accent bar, gradient lock tile and inset form panel.
+- Surfaces: translucent white gradient panels, `rgba(226,232,240,0.72)`
+  hairline borders and soft indigo shadows.
+- Text: `#0f172a` primary, `#475569` secondary, `#94a3b8` muted; micro labels
+  use uppercase 10px bold tracking like the web section headers.
+- Accent: indigo `#4f46e5`, violet `#7c3aed`, sky `#0ea5e9`; semantic tones
+  are muted success, warning, danger, info, courier and violet.
+- Spacing uses a 4px scale; cards use 16px radius (auth panel 32px), inputs
+  12px, buttons 8px; primary buttons use the web soft indigo shadow.
+- Lucide line icons at 16–20px with 1.5 stroke; no emoji, no looping motion.
 - Layout uses flex wrap and a centered max-width content frame for tablets and
-  web.
+  web. Interactions mirror the web flow: login → store select → dashboard →
+  module tabs/screens → detail/edit actions → notifications → profile/backup.
 
 ## Project structure
 
