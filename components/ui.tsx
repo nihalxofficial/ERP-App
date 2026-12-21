@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -415,9 +416,11 @@ export function Field({
             onBlur?.(event);
           }}
           placeholderTextColor={colors.textMuted}
+          underlineColorAndroid="transparent"
           style={[
             styles.input,
             props.multiline && styles.inputMultiline,
+            Platform.OS === "web" && ({ outlineStyle: "none" } as object),
             inputStyle,
           ]}
         />
@@ -449,7 +452,11 @@ export function SearchInput({
         onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
-        style={styles.searchInput}
+        style={[
+          styles.searchInput,
+          Platform.OS === "web" && ({ outlineStyle: "none" } as object),
+        ]}
+        underlineColorAndroid="transparent"
         returnKeyType="search"
         onSubmitEditing={onSubmitEditing}
         onFocus={() => setFocused(true)}

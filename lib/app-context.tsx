@@ -140,16 +140,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [resetAuth]);
 
+type SignInResultShape = {
+  data?: { user?: AppUser | null; token?: string | null } | null;
+  error?: { message?: string } | null;
+};
+
   const signIn = useCallback(async (email: string, password: string) => {
     setNotice(null);
-    const result = (await authClient.signIn.email({ email, password })) as unknown as {
-      error?: { message?: string } | null;
-    };
+    const result = (await authClient.signIn.email({ email, password })) as unknown as SignInResultShape;
     if (result?.error) {
       throw new Error(result.error.message || "Sign in failed.");
     }
 
-    const sessionUser = await readSessionUser();
+    const sessionUser = result?.data?.user || (await readSessionUser());
     if (!sessionUser) {
       throw new Error("Sign in failed. Please try again.");
     }
@@ -162,11 +165,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("Your account is suspended. Contact the administrator.");
     }
 
-    const token = await getJwt(true);
+    const token = result?.data?.token || (await getJwt(true));
     if (!token) {
       await authClient.signOut().catch(() => undefined);
       await resetAuth();
-      throw new Error("Could not create a session token. Please try again.");
+      throw new Error(
+        "Signed in, but could not create a session token. Check that the auth server is reachable.",
+      );
     }
 
     try {
