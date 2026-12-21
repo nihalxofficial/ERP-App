@@ -131,6 +131,7 @@ export default function LoginScreen() {
                     icon={Mail}
                   />
                   <Field
+                    key={showPassword ? "password-visible" : "password-hidden"}
                     label="Password"
                     value={password}
                     onChangeText={setPassword}
@@ -145,14 +146,15 @@ export default function LoginScreen() {
                     rightAccessory={
                       <Pressable
                         onPress={() => setShowPassword((value) => !value)}
+                        hitSlop={10}
                         accessibilityRole="button"
                         accessibilityLabel={showPassword ? "Hide password" : "Show password"}
                         style={styles.eyeButton}
                       >
                         {showPassword ? (
-                          <EyeOff size={16} color={colors.textMuted} strokeWidth={1.5} />
+                          <EyeOff size={17} color={colors.textSecondary} strokeWidth={1.5} />
                         ) : (
-                          <Eye size={16} color={colors.textMuted} strokeWidth={1.5} />
+                          <Eye size={17} color={colors.textSecondary} strokeWidth={1.5} />
                         )}
                       </Pressable>
                     }
@@ -332,11 +334,12 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   eyeButton: {
-    width: 32,
-    height: 32,
+    width: 38,
+    height: 38,
     borderRadius: radii.sm,
     alignItems: "center",
     justifyContent: "center",
+    zIndex: 2,
   },
   forgotRow: { alignItems: "flex-end", marginTop: -4 },
   linkText: {
