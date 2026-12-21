@@ -1,7 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ArrowUpRight } from "lucide-react-native";
+import {
+  ArrowUpRight,
+  BarChart3,
+  Bell,
+  Boxes,
+  Package,
+  RefreshCw,
+  ShoppingBag,
+  Truck,
+  Wallet,
+} from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, toneStyles, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
@@ -14,6 +24,7 @@ import {
 import type { DashboardData } from "@/lib/types";
 import {
   Badge,
+  Button,
   Card,
   Chip,
   ChipRow,
@@ -125,6 +136,7 @@ export default function DashboardScreen() {
   }, [load]);
 
   const symbol = data?.currencySymbol || "৳";
+  const rangeLabel = RANGES.find((item) => item.value === range)?.label || range;
   const salesSeries = useMemo(() => {
     const sales = data?.sales;
     if (!sales) return [];
@@ -156,8 +168,27 @@ export default function DashboardScreen() {
     <Screen refreshing={refreshing} onRefresh={() => void load("refresh")}>
       <AppHeader
         title="Dashboard"
-        subtitle={data?.generatedAt ? `Updated ${formatDateTime(data.generatedAt)}` : undefined}
+        subtitle={data?.generatedAt ? `Updated ${formatDateTime(data.generatedAt)}` : "Store overview"}
       />
+
+      <Card style={styles.statusBanner}>
+        <View style={styles.statusLeft}>
+          <View style={styles.liveDot} />
+          <View style={styles.flex}>
+            <Text style={styles.statusTitle}>Live store data</Text>
+            <Text style={styles.statusMeta}>
+              WooCommerce orders · {rangeLabel} · refreshed from backend
+            </Text>
+          </View>
+        </View>
+        <Button
+          label="Refresh"
+          variant="secondary"
+          size="sm"
+          icon={RefreshCw}
+          onPress={() => void load("refresh")}
+        />
+      </Card>
 
       <ChipRow>
         {RANGES.map((option) => (
@@ -187,7 +218,12 @@ export default function DashboardScreen() {
       ) : null}
 
       <View style={styles.section}>
-        <SectionTitle title="Orders" subtitle="WooCommerce overview" />
+        <SectionTitle
+          title="WooCommerce Overview"
+          subtitle="All-time order pipeline"
+          icon={ShoppingBag}
+          tone="primary"
+        />
         <View style={styles.tileGrid}>
           {(data?.orderOverview || []).map((metric, index) => (
             <StatTile
@@ -201,7 +237,12 @@ export default function DashboardScreen() {
       </View>
 
       <View style={styles.section}>
-        <SectionTitle title="Financial" subtitle="Revenue, profit and receivable" />
+        <SectionTitle
+          title="Store Activity"
+          subtitle="Revenue, profit and receivable"
+          icon={Wallet}
+          tone="success"
+        />
         <View style={styles.tileGrid}>
           {(data?.financial || []).map((metric, index) => (
             <StatTile
@@ -211,22 +252,52 @@ export default function DashboardScreen() {
               note={metric.subtitle || metric.note}
             />
           ))}
-          <StatTile
-            label="Stock health"
-            value={`${formatNumber(data?.stockHealth?.totalProducts ?? 0)} products`}
-            note={`${formatNumber(data?.stockHealth?.lowStock ?? 0)} low · ${formatNumber(data?.stockHealth?.outOfStock ?? 0)} out of stock`}
-          />
         </View>
       </View>
 
       <Card style={styles.chartCard}>
-        <SectionTitle title="Sales trend" subtitle="Amount over time" />
+        <SectionTitle
+          title="Sales Trend"
+          subtitle={`${rangeLabel} · amount over time`}
+          icon={BarChart3}
+          tone="violet"
+        />
         <SalesBars series={salesSeries} symbol={symbol} />
       </Card>
 
+      <View style={styles.section}>
+        <SectionTitle
+          title="Stock Health"
+          subtitle="Current catalog"
+          icon={Boxes}
+          tone="warning"
+        />
+        <View style={styles.tileGrid}>
+          <StatTile
+            label="Total products"
+            value={formatNumber(data?.stockHealth?.totalProducts ?? 0)}
+          />
+          <StatTile
+            label="Low stock"
+            value={formatNumber(data?.stockHealth?.lowStock ?? 0)}
+            note="Needs attention"
+          />
+          <StatTile
+            label="Out of stock"
+            value={formatNumber(data?.stockHealth?.outOfStock ?? 0)}
+            note="Unavailable for sale"
+          />
+        </View>
+      </View>
+
       {data?.steadfastMetrics && data.steadfastMetrics.length > 0 ? (
         <View style={styles.section}>
-          <SectionTitle title="SteadFast overview" subtitle="Courier performance" />
+          <SectionTitle
+            title="SteadFast Overview"
+            subtitle="All stores (shared)"
+            icon={Truck}
+            tone="courier"
+          />
           <View style={styles.tileGrid}>
             {data.steadfastMetrics.slice(0, 8).map((metric, index) => (
               <StatTile
@@ -242,7 +313,10 @@ export default function DashboardScreen() {
 
       <View style={styles.section}>
         <SectionTitle
-          title="Recent orders"
+          title="Recent Orders"
+          subtitle={`${rangeLabel} · newest first`}
+          icon={ShoppingBag}
+          tone="primary"
           action={
             <Pressable
               onPress={() => router.push("/(tabs)/orders")}
@@ -256,7 +330,10 @@ export default function DashboardScreen() {
         />
         <Card style={styles.listCard}>
           {(data?.recentOrders || []).length === 0 ? (
-            <EmptyState title="No orders in this range" />
+            <EmptyState
+              title="No orders in this range"
+              description="Try a wider WooCommerce range."
+            />
           ) : (
             (data?.recentOrders || []).map((order, index) => {
               const tone = toneForStatus(order.status);
@@ -292,7 +369,12 @@ export default function DashboardScreen() {
 
       {data?.topProducts && data.topProducts.length > 0 ? (
         <View style={styles.section}>
-          <SectionTitle title="Top products" subtitle="By quantity" />
+          <SectionTitle
+            title="Top Products"
+            subtitle="By quantity sold"
+            icon={Package}
+            tone="violet"
+          />
           <Card style={styles.listCard}>
             {data.topProducts.slice(0, 6).map((product, index) => (
               <View
@@ -314,7 +396,12 @@ export default function DashboardScreen() {
 
       {data?.todayReminders && data.todayReminders.length > 0 ? (
         <View style={styles.section}>
-          <SectionTitle title="Today’s reminders" />
+          <SectionTitle
+            title="Today’s Reminders"
+            subtitle="Exchange and reschedule follow-ups"
+            icon={Bell}
+            tone="warning"
+          />
           <Card style={styles.listCard}>
             {data.todayReminders.map((reminder, index) => {
               const tone = toneForStatus(reminder.status);
@@ -347,6 +434,33 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   section: { gap: spacing.md },
   tileGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
+  statusBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    paddingVertical: spacing.md,
+    borderRadius: 18,
+  },
+  statusLeft: { flexDirection: "row", alignItems: "center", gap: spacing.md, flex: 1 },
+  liveDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.success,
+  },
+  statusTitle: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "700",
+    fontFamily: typography.bold,
+  },
+  statusMeta: {
+    color: colors.textMuted,
+    fontSize: 10.5,
+    marginTop: 2,
+    fontFamily: typography.body,
+  },
   muted: { color: colors.textMuted, fontSize: 12, fontFamily: typography.body },
   chartCard: { gap: spacing.md },
   chartWrap: { gap: spacing.md },
