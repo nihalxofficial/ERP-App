@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { colors, spacing, typography } from "@/constants/theme";
+import { colors, radii, shadows, spacing, typography } from "@/constants/theme";
 
 export function StatTile({
   label,
@@ -33,31 +33,36 @@ export function StatTile({
 const styles = StyleSheet.create({
   tile: {
     flexGrow: 1,
-    flexBasis: 150,
-    minWidth: 140,
-    backgroundColor: colors.surface,
+    flexBasis: 148,
+    minWidth: 138,
+    backgroundColor: "rgba(255,255,255,0.92)",
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
+    borderColor: "rgba(226,232,240,0.72)",
+    borderRadius: radii.lg,
     padding: spacing.lg,
-    gap: 4,
+    gap: 5,
+    ...shadows.card,
   },
   label: {
     color: colors.textMuted,
-    fontSize: 12,
-    fontFamily: typography.body,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.05,
+    textTransform: "uppercase",
+    fontFamily: typography.bold,
   },
   value: {
     color: colors.text,
     fontSize: 22,
-    fontWeight: "600",
-    fontFamily: typography.medium,
+    fontWeight: "700",
+    letterSpacing: -0.4,
+    fontFamily: typography.bold,
     fontVariant: ["tabular-nums"],
   },
   note: {
     color: colors.textMuted,
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 10.5,
+    lineHeight: 15,
     fontFamily: typography.body,
   },
 });

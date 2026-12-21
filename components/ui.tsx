@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -14,8 +14,18 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import { AlertCircle, Check, ChevronLeft, Inbox, Search, X } from "lucide-react-native";
-import { colors, radii, spacing, toneStyles, typography, type Tone } from "@/constants/theme";
+import {
+  colors,
+  gradients,
+  radii,
+  shadows,
+  spacing,
+  toneStyles,
+  typography,
+  type Tone,
+} from "@/constants/theme";
 
 export type IconComponent = React.ComponentType<{
   size?: number;
@@ -44,35 +54,39 @@ export function Screen({
 
   if (!scroll) {
     return (
-      <SafeAreaView edges={["top"]} style={styles.safe}>
-        {content}
-      </SafeAreaView>
+      <LinearGradient colors={gradients.shell} style={styles.safe}>
+        <SafeAreaView edges={["top"]} style={styles.safeTransparent}>
+          {content}
+        </SafeAreaView>
+      </LinearGradient>
     );
   }
 
   return (
-    <SafeAreaView edges={["top"]} style={styles.safe}>
-      <ScrollView
-        style={styles.flex}
-        contentContainerStyle={[styles.scrollContent, contentStyle]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          onRefresh ? (
-            <RefreshControl
-              refreshing={Boolean(refreshing)}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-              colors={[colors.primary]}
-            />
-          ) : undefined
-        }
-      >
-        <View style={styles.pageFrame}>
-          <View style={[styles.pageInner, contentStyle]}>{children}</View>
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+    <LinearGradient colors={gradients.shell} style={styles.safe}>
+      <SafeAreaView edges={["top"]} style={styles.safeTransparent}>
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={[styles.scrollContent, contentStyle]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={Boolean(refreshing)}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            ) : undefined
+          }
+        >
+          <View style={styles.pageFrame}>
+            <View style={[styles.pageInner, contentStyle]}>{children}</View>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
@@ -80,37 +94,57 @@ export function Card({
   children,
   style,
   onPress,
+  variant = "panel",
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
+  variant?: "panel" | "soft" | "inset";
 }) {
+  const gradient =
+    variant === "soft" ? gradients.panelStrong : variant === "inset" ? null : gradients.panel;
+  const surfaceStyle = [
+    styles.card,
+    variant === "soft" && styles.cardSoft,
+    variant === "inset" && styles.cardInset,
+    style,
+  ];
+
+  const inner = gradient ? (
+    <LinearGradient colors={gradient} style={surfaceStyle}>
+      {children}
+    </LinearGradient>
+  ) : (
+    <View style={surfaceStyle}>{children}</View>
+  );
+
   if (onPress) {
     return (
       <Pressable
         onPress={onPress}
-        style={({ pressed }) => [
-          styles.card,
-          style,
-          pressed && { backgroundColor: colors.surfacePressed },
-        ]}
+        style={({ pressed }) => [pressed && { opacity: 0.88 }]}
       >
-        {children}
+        {inner}
       </Pressable>
     );
   }
-  return <View style={[styles.card, style]}>{children}</View>;
+  return inner;
 }
 
 export function SectionTitle({
   title,
   action,
   subtitle,
+  icon: Icon,
+  tone = "primary",
 }: {
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
+  icon?: IconComponent;
+  tone?: Tone;
 }) {
+  const iconPalette = toneStyles[tone];
   return (
     <View style={styles.sectionTitleRow}>
       <View style={styles.flex}>
@@ -118,6 +152,11 @@ export function SectionTitle({
         {subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}
       </View>
       {action}
+      {Icon ? (
+        <View style={[styles.sectionIconBox, { backgroundColor: iconPalette.iconBg }]}>
+          <Icon size={18} color={iconPalette.fg} strokeWidth={1.5} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -145,8 +184,8 @@ export function Button({
 }) {
   const isDisabled = disabled || loading;
   const palette = buttonPalette[variant];
-  const height = size === "sm" ? 36 : size === "lg" ? 48 : 44;
-  const fontSize = size === "sm" ? 12 : size === "lg" ? 15 : 14;
+  const height = size === "sm" ? 36 : size === "lg" ? 48 : 42;
+  const fontSize = size === "sm" ? 12 : size === "lg" ? 14 : 13;
   return (
     <Pressable
       onPress={onPress}
@@ -161,6 +200,9 @@ export function Button({
           borderColor: palette.border,
           opacity: isDisabled ? 0.55 : 1,
         },
+        (variant === "primary" || variant === "danger" || variant === "success") &&
+          !isDisabled &&
+          shadows.primary,
         fullWidth && styles.fullWidth,
         style,
       ]}
@@ -195,9 +237,9 @@ const buttonPalette: Record<
   },
   secondary: {
     bg: colors.surface,
-    pressedBg: colors.surfacePressed,
+    pressedBg: colors.surfaceMuted,
     border: colors.border,
-    color: colors.textSecondary,
+    color: "#334155",
   },
   ghost: {
     bg: "transparent",
@@ -220,7 +262,7 @@ const buttonPalette: Record<
   soft: {
     bg: colors.primarySoft,
     pressedBg: "#e0e7ff",
-    border: "#c7d2fe",
+    border: colors.primaryBorder,
     color: colors.primary,
   },
 };
@@ -336,6 +378,10 @@ export function Field({
   helper,
   style,
   inputStyle,
+  icon: Icon,
+  rightAccessory,
+  onFocus,
+  onBlur,
   ...props
 }: TextInputProps & {
   label?: string;
@@ -343,15 +389,40 @@ export function Field({
   helper?: string;
   style?: StyleProp<ViewStyle>;
   inputStyle?: TextInputProps["style"];
+  icon?: IconComponent;
+  rightAccessory?: React.ReactNode;
 }) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={[styles.field, style]}>
       {label ? <Text style={styles.fieldLabel}>{label}</Text> : null}
-      <TextInput
-        {...props}
-        placeholderTextColor={colors.textMuted}
-        style={[styles.input, props.multiline && styles.inputMultiline, inputStyle]}
-      />
+      <View
+        style={[
+          styles.inputWrap,
+          focused && styles.inputWrapFocused,
+          props.multiline && styles.inputWrapMultiline,
+        ]}
+      >
+        {Icon ? <Icon size={16} color={colors.textMuted} strokeWidth={1.5} /> : null}
+        <TextInput
+          {...props}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
+          placeholderTextColor={colors.textMuted}
+          style={[
+            styles.input,
+            props.multiline && styles.inputMultiline,
+            inputStyle,
+          ]}
+        />
+        {rightAccessory}
+      </View>
       {error ? <Text style={styles.fieldError}>{error}</Text> : null}
       {!error && helper ? <Text style={styles.fieldHelper}>{helper}</Text> : null}
     </View>
@@ -369,8 +440,9 @@ export function SearchInput({
   placeholder?: string;
   onSubmitEditing?: () => void;
 }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View style={styles.searchWrap}>
+    <View style={[styles.searchWrap, focused && styles.inputWrapFocused]}>
       <Search size={16} color={colors.textMuted} strokeWidth={1.5} />
       <TextInput
         value={value}
@@ -380,6 +452,8 @@ export function SearchInput({
         style={styles.searchInput}
         returnKeyType="search"
         onSubmitEditing={onSubmitEditing}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         autoCapitalize="none"
         autoCorrect={false}
       />
@@ -566,7 +640,8 @@ export function CheckBox({
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
+  safe: { flex: 1 },
+  safeTransparent: { flex: 1, backgroundColor: "transparent" },
   flex: { flex: 1 },
   scrollContent: { paddingBottom: spacing.xxxl },
   pageFrame: { flex: 1, width: "100%", alignItems: "center" },
@@ -578,11 +653,22 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   card: {
-    backgroundColor: colors.surface,
     borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: "rgba(226, 232, 240, 0.72)",
     padding: spacing.lg,
+    ...shadows.card,
+  },
+  cardSoft: {
+    borderRadius: radii.xxl,
+    borderColor: "rgba(255, 255, 255, 0.92)",
+    padding: spacing.xl,
+    ...shadows.soft,
+  },
+  cardInset: {
+    backgroundColor: "rgba(248, 250, 252, 0.74)",
+    borderColor: "rgba(255, 255, 255, 0.85)",
+    padding: spacing.md,
   },
   sectionTitleRow: {
     flexDirection: "row",
@@ -592,15 +678,23 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: colors.text,
-    fontSize: 16,
-    fontWeight: "600",
-    fontFamily: typography.medium,
+    fontSize: 14,
+    fontWeight: "700",
+    fontFamily: typography.bold,
+    letterSpacing: -0.1,
   },
   sectionSubtitle: {
     color: colors.textMuted,
-    fontSize: 12,
+    fontSize: 11,
     marginTop: 2,
     fontFamily: typography.body,
+  },
+  sectionIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.md,
+    alignItems: "center",
+    justifyContent: "center",
   },
   button: {
     borderRadius: radii.sm,
@@ -609,7 +703,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: spacing.sm,
+    gap: 7,
   },
   buttonLabel: {
     fontWeight: "600",
@@ -652,9 +746,11 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   badgeText: {
-    fontSize: 11,
-    fontWeight: "600",
-    fontFamily: typography.medium,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+    fontFamily: typography.bold,
   },
   statusDot: { width: 8, height: 8, borderRadius: 4 },
   chipRow: { gap: spacing.sm, paddingVertical: 2, paddingRight: spacing.lg },
@@ -674,26 +770,45 @@ const styles = StyleSheet.create({
     fontFamily: typography.medium,
   },
   chipTextActive: { color: colors.primary, fontWeight: "600" },
-  field: { gap: spacing.xs },
+  field: { gap: 6 },
   fieldLabel: {
     color: colors.textSecondary,
     fontSize: 12,
     fontWeight: "500",
     fontFamily: typography.medium,
   },
-  input: {
+  inputWrap: {
     minHeight: 44,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: "rgba(226, 232, 240, 0.85)",
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    shadowColor: "#0f172a",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  inputWrapFocused: {
+    borderColor: "#a5b4fc",
+    shadowColor: "#4f46e5",
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+  },
+  inputWrapMultiline: { alignItems: "flex-start", paddingVertical: spacing.xs },
+  input: {
+    flex: 1,
+    minHeight: 42,
     paddingVertical: spacing.sm,
     color: colors.text,
     fontSize: 14,
     fontFamily: typography.body,
   },
-  inputMultiline: { minHeight: 88, textAlignVertical: "top" },
+  inputMultiline: { minHeight: 82, textAlignVertical: "top" },
   fieldError: { color: colors.danger, fontSize: 11, fontFamily: typography.body },
   fieldHelper: { color: colors.textMuted, fontSize: 11, fontFamily: typography.body },
   searchWrap: {
@@ -703,9 +818,14 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: "rgba(226, 232, 240, 0.85)",
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
+    shadowColor: "#0f172a",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+    elevation: 1,
   },
   searchInput: {
     flex: 1,
@@ -784,12 +904,13 @@ const styles = StyleSheet.create({
   modalCard: {
     width: "100%",
     maxWidth: 440,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    backgroundColor: "rgba(255,255,255,0.98)",
+    borderRadius: radii.xxl,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: "rgba(255,255,255,0.95)",
     padding: spacing.xl,
     gap: spacing.md,
+    ...shadows.soft,
   },
   modalHeader: {
     flexDirection: "row",
