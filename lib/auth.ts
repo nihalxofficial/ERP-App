@@ -39,7 +39,10 @@ async function readCookie(): Promise<string> {
 export async function refreshJwt(): Promise<string | null> {
   try {
     const cookie = await readCookie();
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      "expo-origin": `${APP_SCHEME}://`,
+    };
     if (cookie) headers.Cookie = cookie;
     const response = await fetch(`${AUTH_URL}/api/auth/token`, {
       method: "GET",
