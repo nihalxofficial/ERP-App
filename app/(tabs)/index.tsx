@@ -1,0 +1,439 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
+import { ArrowUpRight } from "lucide-react-native";
+import { colors, labelize, spacing, toneForStatus, toneStyles, typography } from "@/constants/theme";
+import { apiRequest } from "@/lib/api";
+import { useAuth } from "@/lib/app-context";
+import {
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  getErrorMessage,
+} from "@/lib/format";
+import type { DashboardData } from "@/lib/types";
+import {
+  Badge,
+  Card,
+  Chip,
+  ChipRow,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Screen,
+  SectionTitle,
+} from "@/components/ui";
+import { AppHeader } from "@/components/AppHeader";
+import { StatTile } from "@/components/StatTile";
+
+const RANGES = [
+  { value: "today", label: "Today" },
+  { value: "7days", label: "7D" },
+  { value: "30days", label: "30D" },
+  { value: "6months", label: "6M" },
+  { value: "1year", label: "1Y" },
+  { value: "all", label: "All" },
+];
+
+function metricTone(tone?: string | null) {
+  const value = (tone || "").toLowerCase();
+  if (["success", "positive", "emerald", "good"].includes(value)) return "success" as const;
+  if (["danger", "negative", "rose", "bad"].includes(value)) return "danger" as const;
+  if (["warning", "amber", "warn"].includes(value)) return "warning" as const;
+  if (["info", "sky", "primary", "indigo"].includes(value)) return "info" as const;
+  return "neutral" as const;
+}
+
+function SalesBars({
+  series,
+  symbol,
+}: {
+  series: Array<{ label: string; amount: number }>;
+  symbol: string;
+}) {
+  const points = series.slice(-12);
+  if (points.length === 0) {
+    return <Text style={styles.muted}>No sales data for this period.</Text>;
+  }
+  const max = Math.max(...points.map((point) => Number(point.amount) || 0), 1);
+  const total = points.reduce((sum, point) => sum + (Number(point.amount) || 0), 0);
+  const firstLabel = points[0]?.label;
+  const lastLabel = points[points.length - 1]?.label;
+
+  return (
+    <View style={styles.chartWrap}>
+      <View style={styles.chartSummary}>
+        <Text style={styles.chartValue}>{formatMoney(total, symbol)}</Text>
+        <Text style={styles.chartCaption}>Total in selected period</Text>
+      </View>
+      <View style={styles.barsRow}>
+        {points.map((point, index) => {
+          const value = Number(point.amount) || 0;
+          const height = Math.max(4, Math.round((value / max) * 104));
+          const isLast = index === points.length - 1;
+          return (
+            <View key={`${point.label}-${index}`} style={styles.barColumn}>
+              <View
+                style={[
+                  styles.bar,
+                  { height, backgroundColor: isLast ? colors.primary : "#cbd5e1" },
+                ]}
+              />
+            </View>
+          );
+        })}
+      </View>
+      <View style={styles.chartLabels}>
+        <Text style={styles.chartLabel}>{firstLabel}</Text>
+        <Text style={styles.chartLabel}>{lastLabel}</Text>
+      </View>
+    </View>
+  );
+}
+
+export default function DashboardScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [range, setRange] = useState("30days");
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (mode: "initial" | "refresh" = "initial") => {
+      if (mode === "refresh") setRefreshing(true);
+      else setLoading(true);
+      setError(null);
+      try {
+        const result = await apiRequest<DashboardData>(
+          `/dashboard?range=${range}&wooRange=${range}`,
+        );
+        setData(result);
+      } catch (err) {
+        setError(getErrorMessage(err, "Could not load the dashboard."));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [range],
+  );
+
+  useEffect(() => {
+    void load("initial");
+  }, [load]);
+
+  const symbol = data?.currencySymbol || "৳";
+  const salesSeries = useMemo(() => {
+    const sales = data?.sales;
+    if (!sales) return [];
+    if (["today", "7days", "30days"].includes(range)) {
+      return sales.daily || sales.weekly || sales.monthly || [];
+    }
+    return sales.monthly || sales.weekly || sales.daily || [];
+  }, [data, range]);
+
+  if (loading && !data) {
+    return (
+      <Screen>
+        <AppHeader title="Dashboard" subtitle={user ? `Signed in as ${user.name}` : undefined} />
+        <LoadingState label="Loading dashboard…" />
+      </Screen>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <Screen>
+        <AppHeader title="Dashboard" />
+        <ErrorState message={error} onRetry={() => void load("initial")} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen refreshing={refreshing} onRefresh={() => void load("refresh")}>
+      <AppHeader
+        title="Dashboard"
+        subtitle={data?.generatedAt ? `Updated ${formatDateTime(data.generatedAt)}` : undefined}
+      />
+
+      <ChipRow>
+        {RANGES.map((option) => (
+          <Chip
+            key={option.value}
+            label={option.label}
+            active={range === option.value}
+            onPress={() => setRange(option.value)}
+          />
+        ))}
+      </ChipRow>
+
+      {error ? (
+        <View style={styles.inlineError}>
+          <Text style={styles.inlineErrorText}>{error}</Text>
+        </View>
+      ) : null}
+
+      {data?.warnings && data.warnings.length > 0 ? (
+        <View style={styles.warningBox}>
+          {data.warnings.map((warning, index) => (
+            <Text key={index} style={styles.warningText}>
+              {warning}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+
+      <View style={styles.section}>
+        <SectionTitle title="Orders" subtitle="WooCommerce overview" />
+        <View style={styles.tileGrid}>
+          {(data?.orderOverview || []).map((metric, index) => (
+            <StatTile
+              key={`${metric.label}-${index}`}
+              label={metric.label}
+              value={formatNumber(metric.value)}
+              note={metric.note}
+            />
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <SectionTitle title="Financial" subtitle="Revenue, profit and receivable" />
+        <View style={styles.tileGrid}>
+          {(data?.financial || []).map((metric, index) => (
+            <StatTile
+              key={`${metric.label}-${index}`}
+              label={metric.label}
+              value={formatMoney(metric.amount, symbol)}
+              note={metric.subtitle || metric.note}
+            />
+          ))}
+          <StatTile
+            label="Stock health"
+            value={`${formatNumber(data?.stockHealth?.totalProducts ?? 0)} products`}
+            note={`${formatNumber(data?.stockHealth?.lowStock ?? 0)} low · ${formatNumber(data?.stockHealth?.outOfStock ?? 0)} out of stock`}
+          />
+        </View>
+      </View>
+
+      <Card style={styles.chartCard}>
+        <SectionTitle title="Sales trend" subtitle="Amount over time" />
+        <SalesBars series={salesSeries} symbol={symbol} />
+      </Card>
+
+      {data?.steadfastMetrics && data.steadfastMetrics.length > 0 ? (
+        <View style={styles.section}>
+          <SectionTitle title="SteadFast overview" subtitle="Courier performance" />
+          <View style={styles.tileGrid}>
+            {data.steadfastMetrics.slice(0, 8).map((metric, index) => (
+              <StatTile
+                key={`${metric.label}-${index}`}
+                label={metric.label}
+                value={formatNumber(metric.value)}
+                note={metric.subtitle || metric.note}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      <View style={styles.section}>
+        <SectionTitle
+          title="Recent orders"
+          action={
+            <Pressable
+              onPress={() => router.push("/(tabs)/orders")}
+              accessibilityRole="button"
+              style={styles.linkRow}
+            >
+              <Text style={styles.linkText}>View all</Text>
+              <ArrowUpRight size={14} color={colors.primary} strokeWidth={1.5} />
+            </Pressable>
+          }
+        />
+        <Card style={styles.listCard}>
+          {(data?.recentOrders || []).length === 0 ? (
+            <EmptyState title="No orders in this range" />
+          ) : (
+            (data?.recentOrders || []).map((order, index) => {
+              const tone = toneForStatus(order.status);
+              return (
+                <Pressable
+                  key={order.id}
+                  onPress={() => router.push(`/order/${order.id}`)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.orderRow,
+                    index > 0 && styles.rowBorder,
+                    pressed && { backgroundColor: colors.surfacePressed },
+                  ]}
+                >
+                  <View style={styles.flex}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      #{order.number} · {order.customer}
+                    </Text>
+                    <Text style={styles.rowMeta} numberOfLines={1}>
+                      {order.dateLabel || (order.date ? formatDateTime(order.date) : "—")}
+                    </Text>
+                  </View>
+                  <View style={styles.rowRight}>
+                    <Text style={styles.rowAmount}>{formatMoney(order.total, symbol)}</Text>
+                    <Badge label={labelize(order.status)} tone={tone} />
+                  </View>
+                </Pressable>
+              );
+            })
+          )}
+        </Card>
+      </View>
+
+      {data?.topProducts && data.topProducts.length > 0 ? (
+        <View style={styles.section}>
+          <SectionTitle title="Top products" subtitle="By quantity" />
+          <Card style={styles.listCard}>
+            {data.topProducts.slice(0, 6).map((product, index) => (
+              <View
+                key={product.id}
+                style={[styles.productRow, index > 0 && styles.rowBorder]}
+              >
+                <View style={styles.flex}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {product.name}
+                  </Text>
+                  <Text style={styles.rowMeta}>{formatNumber(product.quantity)} pcs</Text>
+                </View>
+                <Text style={styles.rowAmount}>{formatMoney(product.revenue, symbol)}</Text>
+              </View>
+            ))}
+          </Card>
+        </View>
+      ) : null}
+
+      {data?.todayReminders && data.todayReminders.length > 0 ? (
+        <View style={styles.section}>
+          <SectionTitle title="Today’s reminders" />
+          <Card style={styles.listCard}>
+            {data.todayReminders.map((reminder, index) => {
+              const tone = toneForStatus(reminder.status);
+              return (
+                <View
+                  key={reminder.id}
+                  style={[styles.orderRow, index > 0 && styles.rowBorder]}
+                >
+                  <View style={styles.flex}>
+                    <Text style={styles.rowTitle}>
+                      {labelize(reminder.type)}
+                      {reminder.referenceId ? ` · ${reminder.referenceId}` : ""}
+                    </Text>
+                    <Text style={styles.rowMeta} numberOfLines={2}>
+                      {reminder.note || formatDateTime(reminder.dueAt)}
+                    </Text>
+                  </View>
+                  <Badge label={labelize(reminder.status || "pending")} tone={tone} />
+                </View>
+              );
+            })}
+          </Card>
+        </View>
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
+  section: { gap: spacing.md },
+  tileGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
+  muted: { color: colors.textMuted, fontSize: 12, fontFamily: typography.body },
+  chartCard: { gap: spacing.md },
+  chartWrap: { gap: spacing.md },
+  chartSummary: { gap: 2 },
+  chartValue: {
+    color: colors.text,
+    fontSize: 22,
+    fontWeight: "600",
+    fontFamily: typography.medium,
+    fontVariant: ["tabular-nums"],
+  },
+  chartCaption: { color: colors.textMuted, fontSize: 11, fontFamily: typography.body },
+  barsRow: {
+    height: 120,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 6,
+    paddingTop: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+  },
+  barColumn: { flex: 1, justifyContent: "flex-end", alignItems: "center" },
+  bar: { width: "100%", maxWidth: 28, borderRadius: 4 },
+  chartLabels: { flexDirection: "row", justifyContent: "space-between" },
+  chartLabel: {
+    color: colors.textMuted,
+    fontSize: 10,
+    fontFamily: typography.mono,
+  },
+  listCard: { padding: 0, overflow: "hidden" },
+  orderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  productRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  rowBorder: { borderTopWidth: 1, borderTopColor: colors.borderSoft },
+  rowTitle: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "500",
+    fontFamily: typography.medium,
+  },
+  rowMeta: {
+    color: colors.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+    fontFamily: typography.body,
+  },
+  rowRight: { alignItems: "flex-end", gap: 4 },
+  rowAmount: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "600",
+    fontFamily: typography.medium,
+    fontVariant: ["tabular-nums"],
+  },
+  linkRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  linkText: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: "600",
+    fontFamily: typography.medium,
+  },
+  inlineError: {
+    backgroundColor: colors.dangerSoft,
+    borderWidth: 1,
+    borderColor: "#fecdd3",
+    borderRadius: 12,
+    padding: spacing.md,
+  },
+  inlineErrorText: { color: colors.danger, fontSize: 12, fontFamily: typography.body },
+  warningBox: {
+    backgroundColor: colors.warningSoft,
+    borderWidth: 1,
+    borderColor: "#fde68a",
+    borderRadius: 12,
+    padding: spacing.md,
+    gap: 4,
+  },
+  warningText: { color: colors.warning, fontSize: 12, fontFamily: typography.body },
+});
