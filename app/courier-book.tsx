@@ -5,7 +5,7 @@ import { colors, spacing, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
 import { formatDateTime, formatMoney, getErrorMessage } from "@/lib/format";
-import type { UnbookedOrder } from "@/lib/types";
+import type { OrderDetail, UnbookedOrder } from "@/lib/types";
 import {
   BackHeader,
   Badge,
@@ -59,6 +59,32 @@ export default function CourierBookScreen() {
   useEffect(() => {
     if (mode === "unbooked") void loadUnbooked();
   }, [mode, loadUnbooked]);
+
+  useEffect(() => {
+    const id = Number(params.orderId);
+    if (!Number.isInteger(id) || id <= 0 || !can("courier.book")) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const order = await apiRequest<OrderDetail>(`/orders/${id}`);
+        if (cancelled) return;
+        setOrderId(String(order.id));
+        setInvoice(order.invoice || `INV-${order.number}`);
+        setRecipientName(
+          order.customerName || `${order.firstName || ""} ${order.lastName || ""}`.trim(),
+        );
+        setRecipientPhone(order.phone || "");
+        setRecipientAddress(order.address || order.address1 || "");
+        setCodAmount(String(order.codCap ?? order.total ?? 0));
+        setNote(order.customerNote || "");
+      } catch {
+        // user can still fill the form manually
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [can, params.orderId]);
 
   if (!can("courier.book")) {
     return (

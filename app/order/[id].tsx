@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { UserPlus } from "lucide-react-native";
+import { Pencil, Truck, UserPlus } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
@@ -42,8 +42,8 @@ const EDITABLE_STATUSES = [
   "on-hold",
   "completed",
   "cancelled",
-  "return",
-  "resend",
+  "refunded",
+  "failed",
 ];
 
 type ActivityRow = {
@@ -80,6 +80,17 @@ export default function OrderDetailScreen() {
   const [selectedAssignee, setSelectedAssignee] = useState<AssignableEmployee | null>(null);
   const [assignNote, setAssignNote] = useState("");
   const [savingAssign, setSavingAssign] = useState(false);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editStatus, setEditStatus] = useState("pending");
+  const [editCod, setEditCod] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [editInvoice, setEditInvoice] = useState("");
+  const [editCustomerNote, setEditCustomerNote] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -192,6 +203,46 @@ export default function OrderDetailScreen() {
     }
   };
 
+  const openEdit = () => {
+    if (!detail) return;
+    setEditStatus(detail.status);
+    setEditCod(String(detail.codCap ?? detail.total ?? 0));
+    setEditName(detail.customerName || `${detail.firstName || ""} ${detail.lastName || ""}`.trim());
+    setEditPhone(detail.phone || "");
+    setEditAddress(detail.address || detail.address1 || "");
+    setEditInvoice(detail.invoice || "");
+    setEditCustomerNote(detail.customerNote || "");
+    setEditError(null);
+    setEditOpen(true);
+  };
+
+  const handleSaveEdit = async () => {
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      const payload: Record<string, unknown> = {
+        status: editStatus,
+        codAmount: Number(editCod) || 0,
+        name: editName.trim(),
+        phone: editPhone.trim(),
+        address: editAddress.trim(),
+        invoice: editInvoice.trim(),
+        customerNote: editCustomerNote.trim(),
+      };
+      const updated = await apiRequest<OrderDetail>(`/orders/${orderId}`, {
+        method: "PATCH",
+        body: payload,
+      });
+      setDetail(updated);
+      setEditOpen(false);
+      await load("refresh");
+    } catch (err) {
+      setEditError(getErrorMessage(err, "Could not save order."));
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleAssign = async () => {
     if (!selectedAssignee) {
       setActionError("Select an employee.");
@@ -258,7 +309,20 @@ export default function OrderDetailScreen() {
         title={`Order #${detail.number}`}
         subtitle={detail.dateLabel}
         onBack={() => router.back()}
-        right={<Badge label={labelize(detail.status)} tone={statusTone} />}
+        right={
+          <View style={styles.headerActions}>
+            <Badge label={labelize(detail.status)} tone={statusTone} />
+            {canEdit ? (
+              <Button
+                label="Edit"
+                size="sm"
+                variant="secondary"
+                icon={Pencil}
+                onPress={openEdit}
+              />
+            ) : null}
+          </View>
+        }
       />
 
       {actionError ? (
@@ -379,14 +443,26 @@ export default function OrderDetailScreen() {
         ))}
       </Card>
 
-      {detail.courier?.consignmentId || detail.courier?.trackingCode ? (
-        <Card style={styles.sectionCard}>
-          <SectionTitle title="Courier" />
-          <InfoRow label="Consignment" value={detail.courier.consignmentId || "—"} mono />
-          <InfoRow label="Tracking" value={detail.courier.trackingCode || "—"} mono />
-          <InfoRow label="Status" value={labelize(detail.courier.status)} />
-        </Card>
-      ) : null}
+      <Card style={styles.sectionCard}>
+        <SectionTitle title="Courier" />
+        {detail.courier?.consignmentId || detail.courier?.trackingCode ? (
+          <>
+            <InfoRow label="Consignment" value={detail.courier.consignmentId || "—"} mono />
+            <InfoRow label="Tracking" value={detail.courier.trackingCode || "—"} mono />
+            <InfoRow label="Status" value={labelize(detail.courier.status)} />
+          </>
+        ) : (
+          <Text style={styles.muted}>No courier parcel booked for this order yet.</Text>
+        )}
+        {can("courier.book") && !detail.courier?.consignmentId ? (
+          <Button
+            label="Send to Courier"
+            variant="soft"
+            icon={Truck}
+            onPress={() => router.push(`/courier-book?orderId=${orderId}`)}
+          />
+        ) : null}
+      </Card>
 
       <Card style={styles.sectionCard}>
         <SectionTitle title="Notes" subtitle={`${detail.notes?.length || 0} notes`} />
@@ -453,6 +529,58 @@ export default function OrderDetailScreen() {
           ))
         )}
       </Card>
+
+      <Dialog
+        visible={editOpen}
+        title={`Edit order #${detail.number}`}
+        description="Save changes to WooCommerce and update the order record."
+        onClose={() => {
+          if (!savingEdit) setEditOpen(false);
+        }}
+        footer={
+          <>
+            <Button
+              label="Cancel"
+              variant="secondary"
+              onPress={() => setEditOpen(false)}
+              disabled={savingEdit}
+            />
+            <Button
+              label="Save to WooCommerce"
+              onPress={() => void handleSaveEdit()}
+              loading={savingEdit}
+              disabled={savingEdit}
+            />
+          </>
+        }
+      >
+        <ScrollView style={styles.editScroll} keyboardShouldPersistTaps="handled">
+          <View style={styles.editContent}>
+            {editError ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{editError}</Text>
+              </View>
+            ) : null}
+            <Text style={styles.editLabel}>Status</Text>
+            <ChipRow>
+              {EDITABLE_STATUSES.map((status) => (
+                <Chip
+                  key={status}
+                  label={labelize(status)}
+                  active={editStatus === status}
+                  onPress={() => setEditStatus(status)}
+                />
+              ))}
+            </ChipRow>
+            <Field label="COD amount" value={editCod} onChangeText={setEditCod} keyboardType="decimal-pad" />
+            <Field label="Name" value={editName} onChangeText={setEditName} />
+            <Field label="Phone" value={editPhone} onChangeText={setEditPhone} keyboardType="phone-pad" />
+            <Field label="Address" value={editAddress} onChangeText={setEditAddress} multiline />
+            <Field label="Invoice" value={editInvoice} onChangeText={setEditInvoice} autoCapitalize="characters" />
+            <Field label="Customer note" value={editCustomerNote} onChangeText={setEditCustomerNote} multiline />
+          </View>
+        </ScrollView>
+      </Dialog>
 
       <Dialog
         visible={assignOpen}
@@ -607,6 +735,15 @@ const styles = StyleSheet.create({
   },
   errorText: { color: colors.danger, fontSize: 12, fontFamily: typography.body },
   dialogList: { maxHeight: 260 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  editScroll: { maxHeight: 420 },
+  editContent: { gap: spacing.md, paddingBottom: spacing.xs },
+  editLabel: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "500",
+    fontFamily: typography.medium,
+  },
   employeeRow: {
     flexDirection: "row",
     alignItems: "center",

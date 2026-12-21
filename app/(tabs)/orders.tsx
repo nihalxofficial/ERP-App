@@ -1,20 +1,22 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { RefreshCw } from "lucide-react-native";
+import { Check, ClipboardList, RefreshCw } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
 import { formatDateTime, formatMoney, formatNumber, getErrorMessage } from "@/lib/format";
-import type { OrdersResponse } from "@/lib/types";
+import type { AssignableEmployee, OrdersResponse } from "@/lib/types";
 import {
   Badge,
   Button,
   Card,
   Chip,
   ChipRow,
+  Dialog,
   EmptyState,
   ErrorState,
+  Field,
   LoadingState,
   Screen,
   SearchInput,
@@ -54,6 +56,16 @@ const SORTS = [
   { value: "id-asc", label: "ID low" },
 ];
 
+const BULK_STATUSES = [
+  "pending",
+  "processing",
+  "on-hold",
+  "completed",
+  "cancelled",
+  "refunded",
+  "failed",
+];
+
 export default function OrdersScreen() {
   const router = useRouter();
   const { can } = useAuth();
@@ -67,6 +79,16 @@ export default function OrdersScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkMessage, setBulkMessage] = useState<string | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [statusDialog, setStatusDialog] = useState(false);
+  const [assignDialog, setAssignDialog] = useState(false);
+  const [employees, setEmployees] = useState<AssignableEmployee[]>([]);
+  const [assignee, setAssignee] = useState<AssignableEmployee | null>(null);
+  const [assignNote, setAssignNote] = useState("");
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -111,6 +133,104 @@ export default function OrdersScreen() {
     setPage(1);
   };
 
+  const toggleSelected = (id: number) => {
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    );
+  };
+
+  const clearSelection = () => {
+    setSelectedIds([]);
+    setSelectionMode(false);
+  };
+
+  const openAssign = async () => {
+    setBulkError(null);
+    setAssignDialog(true);
+    if (employees.length === 0) {
+      try {
+        const rows = await apiRequest<AssignableEmployee[]>("/users/assignable");
+        setEmployees(Array.isArray(rows) ? rows : []);
+      } catch (err) {
+        setBulkError(getErrorMessage(err, "Could not load employees."));
+      }
+    }
+  };
+
+  const runBulkStatus = async (nextStatus: string) => {
+    if (selectedIds.length === 0) return;
+    setBulkBusy(true);
+    setBulkError(null);
+    setBulkMessage(null);
+    try {
+      await apiRequest("/orders/bulk", {
+        method: "POST",
+        body: { ids: selectedIds, status: nextStatus },
+      });
+      setBulkMessage(`${selectedIds.length} order(s) updated to ${labelize(nextStatus)}.`);
+      setStatusDialog(false);
+      clearSelection();
+      await load(page, "refresh");
+    } catch (err) {
+      setBulkError(getErrorMessage(err, "Bulk status update failed."));
+      setStatusDialog(false);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const runBulkAssign = async () => {
+    if (selectedIds.length === 0 || !assignee) {
+      setBulkError("Select an employee first.");
+      return;
+    }
+    setBulkBusy(true);
+    setBulkError(null);
+    setBulkMessage(null);
+    try {
+      await apiRequest("/orders/bulk-assign", {
+        method: "POST",
+        body: {
+          ids: selectedIds,
+          assigneeId: assignee.id,
+          assigneeName: assignee.name,
+          note: assignNote.trim() || undefined,
+        },
+      });
+      setBulkMessage(`${selectedIds.length} order(s) assigned to ${assignee.name}.`);
+      setAssignDialog(false);
+      setAssignee(null);
+      setAssignNote("");
+      clearSelection();
+      await load(page, "refresh");
+    } catch (err) {
+      setBulkError(getErrorMessage(err, "Bulk assign failed."));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const runBulkBook = async () => {
+    if (selectedIds.length === 0) return;
+    setBulkBusy(true);
+    setBulkError(null);
+    setBulkMessage(null);
+    try {
+      const results = await apiRequest<Array<{ ok: boolean }>>("/courier/book-orders", {
+        method: "POST",
+        body: { orderIds: selectedIds },
+      });
+      const booked = Array.isArray(results) ? results.filter((item) => item.ok).length : 0;
+      setBulkMessage(`Booked ${booked} of ${selectedIds.length} selected orders.`);
+      clearSelection();
+      await load(page, "refresh");
+    } catch (err) {
+      setBulkError(getErrorMessage(err, "Bulk booking failed."));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
   if (!can("orders.view")) {
     return (
       <Screen>
@@ -126,6 +246,7 @@ export default function OrdersScreen() {
   }
 
   const symbol = data?.currencySymbol || "৳";
+  const rangeLabel = RANGES.find((item) => item.value === range)?.label || range;
   const showInitialLoading = loading && !data;
 
   return (
@@ -192,19 +313,79 @@ export default function OrdersScreen() {
         title="Orders"
         subtitle={
           data
-            ? `${formatNumber(data.totalResults)} orders · page ${data.page} of ${Math.max(1, data.totalPages)}`
+            ? `Live WooCommerce orders · ${rangeLabel} · ${formatNumber(data.totalResults)} orders`
             : undefined
         }
+        icon={RefreshCw}
         action={
-          <Button
-            label="Refresh"
-            variant="secondary"
-            size="sm"
-            icon={RefreshCw}
-            onPress={() => void load(page, "refresh")}
-          />
+          <View style={styles.headerActions}>
+            <Button
+              label={selectionMode ? "Done" : "Select"}
+              variant={selectionMode ? "soft" : "secondary"}
+              size="sm"
+              onPress={() => {
+                if (selectionMode) clearSelection();
+                else setSelectionMode(true);
+              }}
+            />
+            <Button
+              label="Refresh"
+              variant="secondary"
+              size="sm"
+        icon={ClipboardList}
+              onPress={() => void load(page, "refresh")}
+            />
+          </View>
         }
       />
+
+      {selectionMode ? (
+        <Card style={styles.bulkBar}>
+          <View style={styles.flex}>
+            <Text style={styles.bulkTitle}>{selectedIds.length} selected</Text>
+            <Text style={styles.bulkMeta}>Bulk actions apply to selected orders</Text>
+          </View>
+          <View style={styles.bulkActions}>
+            <Button
+              label="Status"
+              size="sm"
+              variant="soft"
+              disabled={selectedIds.length === 0 || bulkBusy}
+              onPress={() => setStatusDialog(true)}
+            />
+            {can("orders.edit") ? (
+              <Button
+                label="Assign"
+                size="sm"
+                variant="soft"
+                disabled={selectedIds.length === 0 || bulkBusy}
+                onPress={() => void openAssign()}
+              />
+            ) : null}
+            {can("courier.book") ? (
+              <Button
+                label="Book selected"
+                size="sm"
+                variant="soft"
+                loading={bulkBusy}
+                disabled={selectedIds.length === 0 || bulkBusy}
+                onPress={() => void runBulkBook()}
+              />
+            ) : null}
+          </View>
+        </Card>
+      ) : null}
+
+      {bulkMessage ? (
+        <View style={styles.successBox}>
+          <Text style={styles.successText}>{bulkMessage}</Text>
+        </View>
+      ) : null}
+      {bulkError ? (
+        <View style={styles.inlineError}>
+          <Text style={styles.inlineErrorText}>{bulkError}</Text>
+        </View>
+      ) : null}
 
       {showInitialLoading ? <LoadingState label="Loading orders…" /> : null}
       {!showInitialLoading && error && !data ? (
@@ -232,15 +413,32 @@ export default function OrdersScreen() {
             return (
               <Pressable
                 key={order.id}
-                onPress={() => router.push(`/order/${order.id}`)}
+                onPress={() =>
+                  selectionMode
+                    ? toggleSelected(order.id)
+                    : router.push(`/order/${order.id}`)
+                }
                 accessibilityRole="button"
                 style={({ pressed }) => [
                   styles.orderRow,
                   index > 0 && styles.rowBorder,
+                  selectedIds.includes(order.id) && styles.orderRowSelected,
                   pressed && { backgroundColor: colors.surfacePressed },
                 ]}
               >
                 <View style={styles.rowTop}>
+                  {selectionMode ? (
+                    <View
+                      style={[
+                        styles.selectBox,
+                        selectedIds.includes(order.id) && styles.selectBoxOn,
+                      ]}
+                    >
+                      {selectedIds.includes(order.id) ? (
+                        <Check size={12} color="#ffffff" strokeWidth={2.5} />
+                      ) : null}
+                    </View>
+                  ) : null}
                   <Text style={styles.orderTitle} numberOfLines={1}>
                     #{order.number} · {order.customer}
                   </Text>
@@ -288,6 +486,87 @@ export default function OrdersScreen() {
           />
         </View>
       ) : null}
+
+      <Dialog
+        visible={statusDialog}
+        title={`Update ${selectedIds.length} order(s)`}
+        description="Choose the new WooCommerce status for the selected orders."
+        onClose={() => {
+          if (!bulkBusy) setStatusDialog(false);
+        }}
+      >
+        <View style={styles.statusGrid}>
+          {BULK_STATUSES.map((status) => (
+            <Button
+              key={status}
+              label={labelize(status)}
+              variant="secondary"
+              size="sm"
+              loading={bulkBusy}
+              disabled={bulkBusy}
+              onPress={() => void runBulkStatus(status)}
+            />
+          ))}
+        </View>
+      </Dialog>
+
+      <Dialog
+        visible={assignDialog}
+        title={`Assign ${selectedIds.length} order(s)`}
+        description="Choose an employee for the selected orders."
+        onClose={() => {
+          if (!bulkBusy) setAssignDialog(false);
+        }}
+        footer={
+          <>
+            <Button
+              label="Cancel"
+              variant="secondary"
+              onPress={() => setAssignDialog(false)}
+              disabled={bulkBusy}
+            />
+            <Button
+              label="Assign"
+              onPress={() => void runBulkAssign()}
+              loading={bulkBusy}
+              disabled={!assignee || bulkBusy}
+            />
+          </>
+        }
+      >
+        <ScrollView style={styles.assignList}>
+          {employees.filter((employee) => employee.permitted).length === 0 ? (
+            <Text style={styles.meta}>No assignable employees for this store.</Text>
+          ) : (
+            employees
+              .filter((employee) => employee.permitted)
+              .map((employee) => {
+                const active = assignee?.id === employee.id;
+                return (
+                  <Pressable
+                    key={employee.id}
+                    onPress={() => setAssignee(employee)}
+                    style={[styles.employeeRow, active && styles.employeeRowActive]}
+                  >
+                    <Text style={[styles.orderTitle, active && { color: colors.primary }]}>
+                      {employee.name}
+                    </Text>
+                    {active ? (
+                      <Check size={16} color={colors.primary} strokeWidth={1.5} />
+                    ) : null}
+                  </Pressable>
+                );
+              })
+          )}
+        </ScrollView>
+        <Field
+          label="Assignment note"
+          value={assignNote}
+          onChangeText={setAssignNote}
+          placeholder="Optional note"
+          multiline
+        />
+      </Dialog>
     </Screen>
   );
 }
@@ -354,4 +633,55 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   inlineErrorText: { color: colors.danger, fontSize: 12, fontFamily: typography.body },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  bulkBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    flexWrap: "wrap",
+    paddingVertical: spacing.md,
+  },
+  bulkTitle: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "700",
+    fontFamily: typography.bold,
+  },
+  bulkMeta: { color: colors.textMuted, fontSize: 10.5, marginTop: 2, fontFamily: typography.body },
+  bulkActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  orderRowSelected: { backgroundColor: "rgba(238,242,255,0.55)" },
+  selectBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  successBox: {
+    backgroundColor: colors.successSoft,
+    borderWidth: 1,
+    borderColor: "#a7f3d0",
+    borderRadius: 12,
+    padding: spacing.md,
+  },
+  successText: { color: colors.success, fontSize: 12, fontFamily: typography.body },
+  statusGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  assignList: { maxHeight: 220 },
+  employeeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    marginBottom: spacing.sm,
+  },
+  employeeRowActive: { borderColor: "#c7d2fe", backgroundColor: colors.primarySoft },
 });
