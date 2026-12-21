@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { RefreshCw } from "lucide-react-native";
+import { RefreshCw, Truck } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
@@ -195,6 +195,8 @@ export default function CourierScreen() {
                 ? `${formatNumber(data.totalResults)} parcels`
                 : undefined
             }
+            icon={Truck}
+            tone="courier"
             action={
               <Button
                 label="Refresh"

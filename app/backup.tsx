@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { File, Paths } from "expo-file-system";
 import * as DocumentPicker from "expo-document-picker";
 import * as Sharing from "expo-sharing";
-import { Download, Play, RotateCcw, Trash2, Upload } from "lucide-react-native";
+import { DatabaseBackup, Download, Play, RotateCcw, Trash2, Upload } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { authClient } from "@/lib/auth";
 import { apiRequest } from "@/lib/api";
@@ -254,6 +254,8 @@ export default function BackupScreen() {
               ? `Schedule: ${labelize(schedule.frequency)}${schedule.frequency !== "off" ? ` at ${schedule.time} (${schedule.timeZone})` : ""} · keep ${schedule.retention}`
               : "Manual and scheduled encrypted backups"
           }
+          icon={DatabaseBackup}
+          tone="primary"
         />
         <View style={styles.actions}>
           <Button

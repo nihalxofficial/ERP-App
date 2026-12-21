@@ -1,7 +1,14 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Check, DatabaseBackup, LogOut, Store } from "lucide-react-native";
+import {
+  Check,
+  DatabaseBackup,
+  LogOut,
+  ShieldCheck,
+  Store,
+  UserRound,
+} from "lucide-react-native";
 import { colors, labelize, radii, spacing, typography } from "@/constants/theme";
 import { useAuth, useStore } from "@/lib/app-context";
 import {
@@ -55,7 +62,7 @@ export default function ProfileScreen() {
       ) : null}
 
       <Card style={styles.card}>
-        <SectionTitle title="Account" />
+        <SectionTitle title="Account" icon={UserRound} tone="primary" />
         <InfoRow label="Name" value={user.name || "—"} />
         <InfoRow label="Email" value={user.email || "—"} />
         <View style={styles.badgeRow}>
@@ -71,7 +78,12 @@ export default function ProfileScreen() {
       </Card>
 
       <Card style={styles.card}>
-        <SectionTitle title="Stores" subtitle="Only assigned stores are listed" />
+        <SectionTitle
+          title="Stores"
+          subtitle="Only assigned stores are listed"
+          icon={Store}
+          tone="courier"
+        />
         {stores.length === 0 ? (
           <Text style={styles.muted}>No store access.</Text>
         ) : (
@@ -110,7 +122,7 @@ export default function ProfileScreen() {
 
       {canBackup ? (
         <Card style={styles.card}>
-          <SectionTitle title="Administration" />
+          <SectionTitle title="Administration" icon={DatabaseBackup} tone="violet" />
           <Pressable
             onPress={() => router.push("/backup")}
             accessibilityRole="button"
@@ -131,7 +143,12 @@ export default function ProfileScreen() {
       ) : null}
 
       <Card style={styles.card}>
-        <SectionTitle title="Permissions" subtitle={`${grantedPermissions.length} granted`} />
+        <SectionTitle
+          title="Permissions"
+          subtitle={`${grantedPermissions.length} granted`}
+          icon={ShieldCheck}
+          tone="success"
+        />
         <View style={styles.permissionWrap}>
           {grantedPermissions.length === 0 ? (
             <Text style={styles.muted}>No permissions granted.</Text>

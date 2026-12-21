@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { CheckCircle2, Clock } from "lucide-react-native";
+import {
+  CalendarCheck,
+  CheckCircle2,
+  Clock,
+  ListTodo,
+  Users,
+} from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
@@ -159,7 +165,7 @@ export default function AttendanceScreen() {
       ) : null}
 
       <Card style={styles.card}>
-        <SectionTitle title="Today" subtitle={dateKey} />
+        <SectionTitle title="Today" subtitle={dateKey} icon={CalendarCheck} tone="primary" />
         <View style={styles.attendanceHeader}>
           <View style={styles.flex}>
             <Text style={styles.statusLine}>
@@ -197,7 +203,12 @@ export default function AttendanceScreen() {
 
       {user?.role === "admin" && items.length > 0 ? (
         <View style={styles.section}>
-          <SectionTitle title="Team attendance" subtitle={`${items.length} records`} />
+          <SectionTitle
+            title="Team attendance"
+            subtitle={`${items.length} records`}
+            icon={Users}
+            tone="courier"
+          />
           <Card style={styles.listCard}>
             {items.map((record: AttendanceRow, index) => (
               <View
@@ -227,6 +238,8 @@ export default function AttendanceScreen() {
         <SectionTitle
           title="Tasks"
           subtitle={`${visibleTasks.length} shown`}
+          icon={ListTodo}
+          tone="violet"
           action={
             <ChipRow>
               {TASK_FILTERS.map((option) => (

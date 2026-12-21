@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { Camera, RefreshCw, ScanLine } from "lucide-react-native";
+import { Camera, History, RefreshCw, ScanLine } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
@@ -139,7 +139,12 @@ export default function ScanScreen() {
       <AppHeader title="Scan" subtitle="Return parcel scan and restock" />
 
       <Card style={styles.scanCard}>
-        <SectionTitle title="Scan barcode" subtitle="Consignment, tracking or invoice" />
+        <SectionTitle
+          title="Scan barcode"
+          subtitle="Consignment, tracking or invoice"
+          icon={ScanLine}
+          tone="primary"
+        />
         {cameraOpen ? (
           <View style={styles.cameraBox}>
             <CameraView
@@ -245,6 +250,8 @@ export default function ScanScreen() {
             ? `${history.totalResults} scans · page ${history.page} of ${Math.max(1, history.totalPages)}`
             : undefined
         }
+        icon={History}
+        tone="violet"
         action={
           <Button
             label="Refresh"
