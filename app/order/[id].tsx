@@ -94,6 +94,10 @@ export default function OrderDetailScreen() {
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
+      if (!can("orders.view")) {
+        setLoading(false);
+        return;
+      }
       if (!Number.isInteger(orderId) || orderId <= 0) {
         setError("Invalid order ID.");
         setLoading(false);
@@ -134,12 +138,26 @@ export default function OrderDetailScreen() {
         setRefreshing(false);
       }
     },
-    [canEdit, orderId],
+    [can, canEdit, orderId],
   );
 
   useEffect(() => {
     void load("initial");
   }, [load]);
+
+  if (!can("orders.view")) {
+    return (
+      <Screen>
+        <BackHeader title="Order" onBack={() => router.back()} />
+        <Card>
+          <EmptyState
+            title="Orders access required"
+            description="Your account does not have permission to view this order."
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   const feed = useMemo(() => {
     const items = [
