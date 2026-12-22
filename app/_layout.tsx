@@ -17,8 +17,10 @@ function RootNavigator() {
   useEffect(() => {
     if (!ready) return;
 
+    const authRoutes = new Set(["login", "forgot-password", "reset-password", "register"]);
+
     if (!user) {
-      if (top !== "login") router.replace("/login");
+      if (!top || !authRoutes.has(top)) router.replace("/login");
       return;
     }
 

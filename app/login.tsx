@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -33,6 +34,7 @@ import { getErrorMessage } from "@/lib/format";
 import { Button, Card, Field } from "@/components/ui";
 
 export default function LoginScreen() {
+  const router = useRouter();
   const { signIn, notice } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -162,11 +164,7 @@ export default function LoginScreen() {
 
                   <View style={styles.forgotRow}>
                     <Pressable
-                      onPress={() =>
-                        void Linking.openURL(
-                          `${AUTH_URL}/auth/forgot-password`,
-                        ).catch(() => undefined)
-                      }
+                      onPress={() => router.push("/forgot-password")}
                     >
                       <Text style={styles.linkText}>Forgot password?</Text>
                     </Pressable>
@@ -190,9 +188,7 @@ export default function LoginScreen() {
                 </View>
 
                 <Pressable
-                  onPress={() =>
-                    void Linking.openURL(`${AUTH_URL}/auth/register`).catch(() => undefined)
-                  }
+                  onPress={() => router.push("/register")}
                   style={styles.registerRow}
                 >
                   <Text style={styles.footerText}>
