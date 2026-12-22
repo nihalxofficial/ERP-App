@@ -120,8 +120,16 @@ Never commit `.env.local`.
 | `app/(tabs)/scan.tsx` | Camera barcode scan (QR + Code128 and more) or manual entry, `POST /api/scans`, scan history |
 | `app/(tabs)/attendance.tsx` | Check-in/check-out, today's attendance, team attendance for admin and task list with completion toggle |
 | `app/notifications.tsx` | Notification list, unread count, mark read, mark all read, click-to-navigate with store auto-select |
-| `app/backup.tsx` | Admin-only backup list, run backup, encrypted download/share, restore snapshot or file upload, delete |
-| `app/profile.tsx` | Account details, store switching, granted permissions, admin backup link and sign out |
+| `app/backup.tsx` | Admin-only backup list, run backup, schedule frequency/time/retention, encrypted download/share, restore snapshot or file upload, delete |
+| `app/profile.tsx` | Account details, edit information, store switching, granted permissions, admin backup link and sign out |
+| `app/more.tsx` | Permission-aware module hub for the full ERP navigation |
+| `app/customers.tsx`, `app/customer/[id].tsx` | Customer list/search/filter/sort, detail, fraud score, order history, internal notes and assignment |
+| `app/products.tsx`, `app/product/[id].tsx`, `app/product-categories.tsx` | Read-only Woo catalog, ERP stock in/out, variations, attributes and category list |
+| `app/courier-pending.tsx`, `app/courier-pickups.tsx`, `app/courier-reminders.tsx` | Pending parcels, pickup request form with police-station lookup and exchange/reschedule reminders |
+| `app/accounts.tsx`, `app/accounts-expenses.tsx`, `app/accounts-settlements.tsx` | Revenue/COGS/profit overview with charts, expense entries/categories, payouts and payment details |
+| `app/reports.tsx` | Sales/delivery/operations/employee reports with colored charts and range filters |
+| `app/employees.tsx`, `app/team-tasks.tsx` | Employee account management (admin) and order/customer assignment queues |
+| `app/settings-general.tsx`, `app/settings-stores.tsx`, `app/settings-permissions.tsx`, `app/settings-activity.tsx`, `app/settings-password.tsx` | General branding, store integrations, per-user permissions/store access, activity audit log and password change |
 
 Tabs shown depend on permissions: Orders requires `orders.view`, Courier
 requires any courier permission, Scan requires `courier.scan`. Attendance and
@@ -218,14 +226,31 @@ compact uppercase micro labels, rounded inputs and soft indigo shadows.
   hairline borders and soft indigo shadows.
 - Text: `#0f172a` primary, `#475569` secondary, `#94a3b8` muted; micro labels
   use uppercase 10px bold tracking like the web section headers.
-- Accent: indigo `#4f46e5`, violet `#7c3aed`, sky `#0ea5e9`; semantic tones
-  are muted success, warning, danger, info, courier and violet.
+- Status/fraud/stock/delivery progress bars and charts use semantic web
+  palette colors: indigo `#6366f1`, violet `#7c3aed`, emerald `#10b981`,
+  amber `#f59e0b`, rose `#f43f5e` and sky `#38bdf8`.
+- Shared Dialogs scroll long content on small screens, Buttons wrap two-line
+  labels with minimum touch height, and long rows use flex shrink/truncation to
+  avoid text overflow.
+- Global Toasts (`ToastHost` + `lib/toast.ts`) provide soft success/error/info
+  feedback above the tab bar without breaking action layouts.
+- Login screen uses the same web copy, icons, inset form panel, gradient accent
+  bar, lock tile, show/hide password toggle and web links for forgot password
+  and registration.
 - Spacing uses a 4px scale; cards use 16px radius (auth panel 32px), inputs
   12px, buttons 8px; primary buttons use the web soft indigo shadow.
 - Lucide line icons at 16–20px with 1.5 stroke; no emoji, no looping motion.
-- Layout uses flex wrap and a centered max-width content frame for tablets and
-  web. Interactions mirror the web flow: login → store select → dashboard →
-  module tabs/screens → detail/edit actions → notifications → profile/backup.
+- App header includes the permission-aware **All modules** hub (`more.tsx`),
+  notification bell and profile shortcut.
+- Mobile covers the full web navigation: dashboard, orders, customers,
+  products/categories, courier pending/add/tracking/manage/returns/pickups/
+  reminders/scan, accounts overview/expenses/settlements, reports, employees
+  and assignment tasks, settings (general/stores/permissions/activity/password),
+  information/profile and backup. Actions that web restricts to permission or
+  admin are hidden here too and remain enforced by the backend.
+- Reports and Accounts charts use `GroupedBarChart` with the web semantic
+  colors; Dashboard uses the same chart for sales plus a colored stock-health
+  bar (`healthy/low/out`).
 
 ## Project structure
 
