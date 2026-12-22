@@ -108,6 +108,7 @@ Never commit `.env.local`.
 | Screen | Purpose |
 |---|---|
 | `app/login.tsx` | Email/password sign-in with Better Auth Expo client; JWT stored in SecureStore |
+| `app/forgot-password.tsx`, `app/reset-password.tsx`, `app/register.tsx` | Native password reset and self-registration flows matching the web auth pages |
 | `app/store-select.tsx` | Store picker loaded from `GET /api/stores/woo-options`; only accessible stores appear |
 | `app/(tabs)/index.tsx` | Dashboard with order overview, financial metrics, stock health, sales bars, SteadFast summary, recent orders, top products and reminders |
 | `app/(tabs)/orders.tsx` | Order list with debounced search, status/range/sort chips, pagination, stats, selection mode, bulk status, bulk assign and bulk courier booking |
@@ -292,6 +293,18 @@ erp-app/
     navigation.ts        notification link resolver
     types.ts             shared response types
 ```
+
+## Parity additions
+
+- **CSV export:** shared `lib/export-csv.ts` with native file share + web download; export actions on Orders, Customers, Products, Expenses, Settlements, Reports, Activity, Attendance (day + custom range via `/api/users/attendance/export`) and Reminders.
+- **Courier labels:** selection mode on the courier list generates printable 3in SteadFast-style labels (Code128 barcode, invoice, SF-ID, recipient, address, COD) via `expo-print`, with PDF-share fallback via `expo-sharing`.
+- **Products:** list-level stock in/out and bulk stock (`add/subtract/set`) dialogs; product page shows gallery images, ERP cost, stock value, cost note/source; per-variation stock adjustment intentionally excluded because the web app does not have it.
+- **Customers:** single and bulk assignment from the customer list plus direct link to team tasks.
+- **Orders:** all-order-tasks shortcut and assignment access from the edit dialog (alongside existing detail assignment).
+- **Stores:** activate, disconnect WooCommerce/SteadFast (optionally clearing credentials) and delete store actions.
+- **Activity log:** role and date filters.
+- **Team tasks:** duration range filter (`all/today/yesterday/7days/30days/6months/1year`).
+- **Native auth:** forgot password, reset password and register screens in the same soft auth shell; login links are now internal routes.
 
 ## Verification
 
