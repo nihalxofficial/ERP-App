@@ -24,12 +24,11 @@ function safeFileName(name: string): string {
   return cleaned.endsWith(".csv") ? cleaned : `${cleaned}.csv`;
 }
 
-export async function exportCsv(
+export async function shareCsvText(
   fileName: string,
-  headers: string[],
-  rows: CsvValue[][],
+  rawCsv: string,
 ): Promise<void> {
-  const csv = `\uFEFF${buildCsv(headers, rows)}`;
+  const csv = rawCsv.startsWith("\uFEFF") ? rawCsv : `\uFEFF${rawCsv}`;
   const targetName = safeFileName(fileName);
 
   try {
@@ -43,7 +42,7 @@ export async function exportCsv(
       link.download = targetName;
       link.click();
       URL.revokeObjectURL(url);
-      showToast(`Exported ${rows.length} rows.`, "success");
+      showToast("CSV exported.", "success");
       return;
     }
 
@@ -58,11 +57,19 @@ export async function exportCsv(
         dialogTitle: "Export CSV",
       });
     }
-    showToast(`Exported ${rows.length} rows.`, "success");
+    showToast("CSV exported.", "success");
   } catch (error) {
     showToast(
       error instanceof Error ? error.message : "Could not export CSV.",
       "error",
     );
   }
+}
+
+export async function exportCsv(
+  fileName: string,
+  headers: string[],
+  rows: CsvValue[][],
+): Promise<void> {
+  await shareCsvText(fileName, buildCsv(headers, rows));
 }

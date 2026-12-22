@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { CalendarCheck, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, ListTodo, Users } from "lucide-react-native";
+import { CalendarCheck, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, ListTodo, Users } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
-import { exportCsv } from "@/lib/export-csv";
+import { exportCsv, shareCsvText } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
+import { showToast } from "@/lib/toast";
 import { formatTime, getErrorMessage, todayKey } from "@/lib/format";
 import type { AttendanceResponse, AttendanceRow, EmployeeTask } from "@/lib/types";
 import {
@@ -14,8 +15,10 @@ import {
   CheckBox,
   Chip,
   ChipRow,
+  Dialog,
   EmptyState,
   ErrorState,
+  Field,
   LoadingState,
   Screen,
   SectionTitle,
@@ -41,6 +44,12 @@ export default function AttendanceScreen() {
   const [busyAttendance, setBusyAttendance] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
   const [taskFilter, setTaskFilter] = useState("all");
+  const [dateOpen, setDateOpen] = useState(false);
+  const [dateDraft, setDateDraft] = useState("");
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [rangeFrom, setRangeFrom] = useState("");
+  const [rangeTo, setRangeTo] = useState("");
+  const [exportingRange, setExportingRange] = useState(false);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -171,27 +180,50 @@ export default function AttendanceScreen() {
         <Text style={styles.dateLabel}>{dateKey}{isToday ? " · Today" : ""}</Text>
         <Button label="Next" size="sm" variant="secondary" icon={ChevronRight} onPress={() => shiftDay(1)} disabled={isToday} />
       </View>
-      <Button
-        label="Export attendance CSV"
-        size="sm"
-        variant="secondary"
-        icon={Download}
-        disabled={items.length === 0}
-        onPress={() =>
-          void exportCsv(
-            `attendance-${dateKey}`,
-            ["Date", "Employee", "Check In", "Check Out", "Status", "Note"],
-            items.map((record) => [
-              record.dateKey,
-              record.user?.name || record.userId,
-              record.checkIn ? formatTime(record.checkIn) : "",
-              record.checkOut ? formatTime(record.checkOut) : "",
-              record.status,
-              record.note || "",
-            ]),
-          )
-        }
-      />
+      <View style={styles.rangeRow}>
+        <Button
+          label="Pick date"
+          size="sm"
+          variant="secondary"
+          icon={CalendarDays}
+          onPress={() => {
+            setDateDraft(dateKey);
+            setDateOpen(true);
+          }}
+        />
+        <Button
+          label="Export day CSV"
+          size="sm"
+          variant="secondary"
+          icon={Download}
+          disabled={items.length === 0}
+          onPress={() =>
+            void exportCsv(
+              `attendance-${dateKey}`,
+              ["Date", "Employee", "Check In", "Check Out", "Status", "Note"],
+              items.map((record) => [
+                record.dateKey,
+                record.user?.name || record.userId,
+                record.checkIn ? formatTime(record.checkIn) : "",
+                record.checkOut ? formatTime(record.checkOut) : "",
+                record.status,
+                record.note || "",
+              ]),
+            )
+          }
+        />
+        <Button
+          label="Export range"
+          size="sm"
+          variant="secondary"
+          icon={Download}
+          onPress={() => {
+            setRangeFrom(dateKey);
+            setRangeTo(dateKey);
+            setRangeOpen(true);
+          }}
+        />
+      </View>
 
       <Card style={styles.card}>
         <SectionTitle title="Today" subtitle={dateKey} icon={CalendarCheck} tone="primary" />
@@ -335,6 +367,76 @@ export default function AttendanceScreen() {
           </Card>
         )}
       </View>
+
+      <Dialog
+        visible={dateOpen}
+        title="Pick attendance date"
+        description="Enter a date in YYYY-MM-DD format."
+        onClose={() => setDateOpen(false)}
+        footer={
+          <>
+            <Button label="Cancel" variant="secondary" onPress={() => setDateOpen(false)} />
+            <Button
+              label="Open date"
+              onPress={() => {
+                const value = dateDraft.trim();
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+                  showToast("Date must use YYYY-MM-DD.", "error");
+                  return;
+                }
+                setDateKey(value);
+                setDateOpen(false);
+              }}
+            />
+          </>
+        }
+      >
+        <Field label="Date" value={dateDraft} onChangeText={setDateDraft} placeholder="YYYY-MM-DD" />
+      </Dialog>
+
+      <Dialog
+        visible={rangeOpen}
+        title="Export attendance range"
+        description="Exports attendance records between two dates."
+        onClose={() => setRangeOpen(false)}
+        footer={
+          <>
+            <Button label="Cancel" variant="secondary" onPress={() => setRangeOpen(false)} disabled={exportingRange} />
+            <Button
+              label="Export range CSV"
+              loading={exportingRange}
+              disabled={exportingRange}
+              onPress={async () => {
+                const from = rangeFrom.trim();
+                const to = rangeTo.trim();
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+                  showToast("Use YYYY-MM-DD for both dates.", "error");
+                  return;
+                }
+                if (from > to) {
+                  showToast("From date cannot be after To date.", "error");
+                  return;
+                }
+                setExportingRange(true);
+                try {
+                  const data = await apiRequest<{ filename: string; csv: string }>(
+                    `/users/attendance/export?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+                  );
+                  await shareCsvText(data.filename || `attendance-${from}-to-${to}.csv`, data.csv || "");
+                  setRangeOpen(false);
+                } catch (err) {
+                  showToast(getErrorMessage(err, "Could not export attendance."), "error");
+                } finally {
+                  setExportingRange(false);
+                }
+              }}
+            />
+          </>
+        }
+      >
+        <Field label="From date" value={rangeFrom} onChangeText={setRangeFrom} placeholder="YYYY-MM-DD" />
+        <Field label="To date" value={rangeTo} onChangeText={setRangeTo} placeholder="YYYY-MM-DD" />
+      </Dialog>
     </Screen>
   );
 }
@@ -355,6 +457,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontFamily: typography.mono,
   },
+  rangeRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   attendanceHeader: {
     flexDirection: "row",
     alignItems: "center",
