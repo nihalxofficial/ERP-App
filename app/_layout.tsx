@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { colors, spacing, typography } from "@/constants/theme";
 import { AuthProvider, StoreProvider, useAuth, useStore } from "@/lib/app-context";
+import { ToastHost } from "@/components/ToastHost";
 
 function RootNavigator() {
   const { ready, user } = useAuth();
@@ -63,7 +64,10 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       <AuthProvider>
         <StoreProvider>
-          <RootNavigator />
+          <View style={styles.navigatorWrap}>
+            <RootNavigator />
+            <ToastHost />
+          </View>
         </StoreProvider>
       </AuthProvider>
     </SafeAreaProvider>
@@ -71,6 +75,7 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  navigatorWrap: { flex: 1 },
   boot: {
     flex: 1,
     alignItems: "center",

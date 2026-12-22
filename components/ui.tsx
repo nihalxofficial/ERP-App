@@ -196,7 +196,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         {
-          height,
+          minHeight: height,
           backgroundColor: pressed ? palette.pressedBg : palette.bg,
           borderColor: palette.border,
           opacity: isDisabled ? 0.55 : 1,
@@ -214,9 +214,10 @@ export function Button({
         <Icon size={16} color={palette.color} strokeWidth={1.5} />
       ) : null}
       <Text
+        numberOfLines={2}
         style={[
           styles.buttonLabel,
-          { color: palette.color, fontSize },
+          { color: palette.color, fontSize, textAlign: "center" },
           size === "sm" && { fontWeight: "600" },
         ]}
       >
@@ -613,8 +614,17 @@ export function Dialog({
               <X size={18} color={colors.textMuted} strokeWidth={1.5} />
             </Pressable>
           </View>
-          {description ? <Text style={styles.modalDescription}>{description}</Text> : null}
-          {children}
+          <ScrollView
+            style={styles.modalBody}
+            contentContainerStyle={styles.modalBodyContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {description ? (
+              <Text style={styles.modalDescription}>{description}</Text>
+            ) : null}
+            {children}
+          </ScrollView>
           {footer ? <View style={styles.modalFooter}>{footer}</View> : null}
         </View>
       </View>
@@ -682,6 +692,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.md,
+    flexWrap: "wrap",
   },
   sectionTitle: {
     color: colors.text,
@@ -689,6 +700,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontFamily: typography.bold,
     letterSpacing: -0.1,
+    flexShrink: 1,
   },
   sectionSubtitle: {
     color: colors.textMuted,
@@ -707,10 +719,12 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     borderWidth: 1,
     paddingHorizontal: spacing.lg,
+    paddingVertical: 7,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 7,
+    flexShrink: 1,
   },
   buttonLabel: {
     fontWeight: "600",
@@ -910,7 +924,8 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     width: "100%",
-    maxWidth: 440,
+    maxWidth: 480,
+    maxHeight: "88%",
     backgroundColor: "rgba(255,255,255,0.98)",
     borderRadius: radii.xxl,
     borderWidth: 1,
@@ -919,6 +934,8 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     ...shadows.soft,
   },
+  modalBody: { flexShrink: 1 },
+  modalBodyContent: { gap: spacing.md, paddingBottom: spacing.xs },
   modalHeader: {
     flexDirection: "row",
     alignItems: "center",
