@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Pencil, Plus, RefreshCw, Store, Wifi } from "lucide-react-native";
+import { CheckCircle2, Pencil, Plus, RefreshCw, Store, Trash2, Unplug, Wifi } from "lucide-react-native";
 import { colors, radii, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
@@ -55,6 +55,12 @@ export default function StoresScreen() {
   const [editStore, setEditStore] = useState<StoreIntegrationView | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [disconnectTarget, setDisconnectTarget] = useState<{
+    store: StoreIntegrationView;
+    kind: "woocommerce" | "steadfast" | "delete";
+    clearCredentials: boolean;
+  } | null>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -177,6 +183,46 @@ export default function StoresScreen() {
     }
   };
 
+  const activateStore = async (store: StoreIntegrationView) => {
+    setBusyId(store.id);
+    try {
+      await apiRequest(`/stores/${store.id}/activate`, { method: "POST", body: {} });
+      showToast(`${store.name} activated.`, "success");
+      await load("refresh");
+    } catch (err) {
+      showToast(getErrorMessage(err, "Could not activate store."), "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmDisconnect = async () => {
+    if (!disconnectTarget) return;
+    setDisconnecting(true);
+    try {
+      const { store, kind, clearCredentials } = disconnectTarget;
+      if (kind === "delete") {
+        await apiRequest(`/stores/${store.id}`, { method: "DELETE" });
+        showToast("Store deleted.", "success");
+      } else {
+        await apiRequest(`/stores/${store.id}/${kind}/disconnect`, {
+          method: "POST",
+          body: { clearCredentials },
+        });
+        showToast(
+          `${kind === "woocommerce" ? "WooCommerce" : "SteadFast"} disconnected${clearCredentials ? " and credentials cleared" : ""}.`,
+          "success",
+        );
+      }
+      setDisconnectTarget(null);
+      await load("refresh");
+    } catch (err) {
+      showToast(getErrorMessage(err, "Action failed."), "error");
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
   const testIntegration = async (store: StoreIntegrationView, kind: "woocommerce" | "steadfast") => {
     setBusyId(store.id);
     try {
@@ -225,6 +271,19 @@ export default function StoresScreen() {
               <Button label="Edit" size="sm" variant="secondary" icon={Pencil} onPress={() => openEdit(store)} />
             </View>
           </View>
+          <View style={styles.cardActions}>
+            {!store.isActive ? (
+              <Button label="Activate store" size="sm" variant="soft" icon={CheckCircle2} loading={busyId === store.id} disabled={busyId === store.id} onPress={() => void activateStore(store)} />
+            ) : null}
+            <Button
+              label="Delete store"
+              size="sm"
+              variant="ghost"
+              icon={Trash2}
+              onPress={() => setDisconnectTarget({ store, kind: "delete", clearCredentials: true })}
+              disabled={busyId === store.id}
+            />
+          </View>
           <SectionTitle title="WooCommerce" />
           <InfoRow label="Store URL" value={store.woocommerce?.domain || "—"} />
           <InfoRow label="Status" value={store.woocommerce?.status || "—"} />
@@ -232,7 +291,10 @@ export default function StoresScreen() {
           <InfoRow label="Consumer secret" value={store.woocommerce?.hasConsumerSecret ? store.woocommerce?.consumerSecretMasked || "••••••••" : "Not set"} />
           <InfoRow label="Webhook secret" value={store.woocommerce?.hasWebhookSecret ? store.woocommerce?.webhookSecretMasked || "••••••••" : "Not set"} />
           {store.woocommerce?.lastError ? <Text style={styles.errorText}>{store.woocommerce.lastError}</Text> : null}
-          <Button label="Test WooCommerce" size="sm" variant="secondary" icon={Wifi} loading={busyId === store.id} disabled={busyId === store.id} onPress={() => void testIntegration(store, "woocommerce")} />
+          <View style={styles.cardActions}>
+            <Button label="Test WooCommerce" size="sm" variant="secondary" icon={Wifi} loading={busyId === store.id} disabled={busyId === store.id} onPress={() => void testIntegration(store, "woocommerce")} />
+            <Button label="Disconnect Woo" size="sm" variant="ghost" icon={Unplug} onPress={() => setDisconnectTarget({ store, kind: "woocommerce", clearCredentials: false })} disabled={busyId === store.id} />
+          </View>
 
           <SectionTitle title="SteadFast" />
           <InfoRow label="API key" value={store.steadfast?.apiKey || "—"} />
@@ -243,7 +305,10 @@ export default function StoresScreen() {
           <InfoRow label="Auto-book" value={store.steadfast?.autoBook ? "Enabled" : "Disabled"} />
           <InfoRow label="Status" value={store.steadfast?.status || "—"} />
           {store.steadfast?.lastError ? <Text style={styles.errorText}>{store.steadfast.lastError}</Text> : null}
-          <Button label="Test SteadFast" size="sm" variant="secondary" icon={Wifi} loading={busyId === store.id} disabled={busyId === store.id} onPress={() => void testIntegration(store, "steadfast")} />
+          <View style={styles.cardActions}>
+            <Button label="Test SteadFast" size="sm" variant="secondary" icon={Wifi} loading={busyId === store.id} disabled={busyId === store.id} onPress={() => void testIntegration(store, "steadfast")} />
+            <Button label="Disconnect SteadFast" size="sm" variant="ghost" icon={Unplug} onPress={() => setDisconnectTarget({ store, kind: "steadfast", clearCredentials: false })} disabled={busyId === store.id} />
+          </View>
         </Card>
       ))}
 
@@ -276,6 +341,45 @@ export default function StoresScreen() {
         <Field label="Pickup address ID" value={form.pickupAddressId} onChangeText={(v) => setField("pickupAddressId", v)} keyboardType="number-pad" />
         <CheckBox checked={form.autoBook} onToggle={() => setField("autoBook", !form.autoBook)} label="Auto-book parcel when order moves to Processing" />
       </Dialog>
+
+      <Dialog
+        visible={Boolean(disconnectTarget)}
+        title={
+          disconnectTarget?.kind === "delete"
+            ? `Delete ${disconnectTarget.store.name}?`
+            : `Disconnect ${disconnectTarget?.kind === "woocommerce" ? "WooCommerce" : "SteadFast"}?`
+        }
+        description={
+          disconnectTarget?.kind === "delete"
+            ? "This removes the store integration. ERP data already synced from WooCommerce is not deleted."
+            : "Disconnect stops the integration without deleting the store. You can reconnect later with the same saved credentials."
+        }
+        onClose={() => setDisconnectTarget(null)}
+        footer={
+          <>
+            <Button label="Cancel" variant="secondary" onPress={() => setDisconnectTarget(null)} disabled={disconnecting} />
+            <Button
+              label={disconnectTarget?.kind === "delete" ? "Delete store" : "Disconnect"}
+              variant="danger"
+              onPress={() => void confirmDisconnect()}
+              loading={disconnecting}
+              disabled={disconnecting}
+            />
+          </>
+        }
+      >
+        {disconnectTarget && disconnectTarget.kind !== "delete" ? (
+          <CheckBox
+            checked={disconnectTarget.clearCredentials}
+            onToggle={() =>
+              setDisconnectTarget((current) =>
+                current ? { ...current, clearCredentials: !current.clearCredentials } : current,
+              )
+            }
+            label="Also clear saved keys/secrets"
+          />
+        ) : null}
+      </Dialog>
     </Screen>
   );
 }
@@ -285,6 +389,7 @@ const styles = StyleSheet.create({
   card: { gap: spacing.sm },
   rowTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.md },
   badges: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" },
+  cardActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, alignItems: "center" },
   name: { color: colors.text, fontSize: 15, fontWeight: "700", fontFamily: typography.bold },
   meta: { color: colors.textMuted, fontSize: 11, lineHeight: 16, fontFamily: typography.body },
   sectionLabel: { color: colors.textMuted, fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1, fontFamily: typography.bold, marginTop: spacing.sm },
