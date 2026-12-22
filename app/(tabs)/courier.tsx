@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { RefreshCw, Truck } from "lucide-react-native";
+import { Check, Printer, RefreshCw, Truck } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
-import { useAuth } from "@/lib/app-context";
+import { useAuth, useStore } from "@/lib/app-context";
+import { printCourierLabels } from "@/lib/courier-labels";
 import { formatMoney, formatNumber, getErrorMessage } from "@/lib/format";
 import type { CourierResponse } from "@/lib/types";
 import {
@@ -41,10 +42,13 @@ const RANGES = [
 export default function CourierScreen() {
   const router = useRouter();
   const { can } = useAuth();
+  const { selectedStore } = useStore();
   const canView = can("courier.view");
   const [filter, setFilter] = useState("all");
   const [range, setRange] = useState("all");
   const [page, setPage] = useState(1);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [data, setData] = useState<CourierResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -80,6 +84,18 @@ export default function CourierScreen() {
 
   const symbol = data?.currencySymbol || "৳";
   const states = data?.states || {};
+  const bookingKey = (booking: CourierResponse["bookings"][number]) =>
+    booking.consignmentId ||
+    `${booking.invoice}|${booking.recipientPhone}|${booking.createdAt || ""}`;
+  const selectedBookings = (data?.bookings || []).filter((booking) =>
+    selectedKeys.includes(bookingKey(booking)),
+  );
+  const toggleSelection = (booking: CourierResponse["bookings"][number]) => {
+    const key = bookingKey(booking);
+    setSelectedKeys((current) =>
+      current.includes(key) ? current.filter((value) => value !== key) : [...current, key],
+    );
+  };
 
   return (
     <Screen
@@ -119,6 +135,41 @@ export default function CourierScreen() {
             variant="secondary"
             onPress={() => router.push("/courier-returns")}
           />
+        ) : null}
+        {can("courier.view") ? (
+          <>
+            <Button
+              label={selectionMode ? "Done" : "Select"}
+              size="sm"
+              variant={selectionMode ? "soft" : "secondary"}
+              onPress={() => {
+                if (selectionMode) {
+                  setSelectionMode(false);
+                  setSelectedKeys([]);
+                } else {
+                  setSelectionMode(true);
+                }
+              }}
+            />
+            <Button
+              label={`Labels${selectedBookings.length ? ` (${selectedBookings.length})` : ""}`}
+              size="sm"
+              variant="soft"
+              icon={Printer}
+              disabled={
+                !selectionMode
+                  ? (data?.bookings.length || 0) === 0
+                  : selectedBookings.length === 0
+              }
+              onPress={() =>
+                void printCourierLabels(
+                  selectionMode ? selectedBookings : data?.bookings || [],
+                  selectedStore?.name || "ERP",
+                  symbol,
+                )
+              }
+            />
+          </>
         ) : null}
       </View>
 
@@ -251,18 +302,33 @@ export default function CourierScreen() {
                   <Pressable
                     key={`${booking.consignmentId}-${booking.invoice}-${index}`}
                     onPress={() =>
-                      router.push(
-                        `/courier-track?mode=cid&q=${encodeURIComponent(booking.consignmentId)}`,
-                      )
+                      selectionMode
+                        ? toggleSelection(booking)
+                        : router.push(
+                            `/courier-track?mode=cid&q=${encodeURIComponent(booking.consignmentId)}`,
+                          )
                     }
                     accessibilityRole="button"
                     style={({ pressed }) => [
                       styles.row,
                       index > 0 && styles.rowBorder,
+                      selectedKeys.includes(bookingKey(booking)) && styles.rowSelected,
                       pressed && { backgroundColor: colors.surfacePressed },
                     ]}
                   >
                     <View style={styles.rowTop}>
+                      {selectionMode ? (
+                        <View
+                          style={[
+                            styles.selectBox,
+                            selectedKeys.includes(bookingKey(booking)) && styles.selectBoxOn,
+                          ]}
+                        >
+                          {selectedKeys.includes(bookingKey(booking)) ? (
+                            <Check size={12} color="#ffffff" strokeWidth={2.5} />
+                          ) : null}
+                        </View>
+                      ) : null}
                       <Text style={styles.title} numberOfLines={1}>
                         {booking.recipientName || "—"} · {booking.invoice || "—"}
                       </Text>
@@ -331,6 +397,18 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   rowBorder: { borderTopWidth: 1, borderTopColor: colors.borderSoft },
+  rowSelected: { backgroundColor: "rgba(238,242,255,0.55)" },
+  selectBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   title: {
     color: colors.text,
     fontSize: 13,
