@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Download, History, RefreshCw } from "lucide-react-native";
+import { CalendarDays, Download, History, RefreshCw } from "lucide-react-native";
 import { colors, radii, spacing, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { exportCsv } from "@/lib/export-csv";
@@ -15,8 +15,10 @@ import {
   Card,
   Chip,
   ChipRow,
+  Dialog,
   EmptyState,
   ErrorState,
+  Field,
   LoadingState,
   Screen,
   SearchInput,
@@ -35,6 +37,13 @@ const DOMAINS = [
   { value: "report", label: "Reports" },
 ];
 
+const ROLES = [
+  { value: "all", label: "All roles" },
+  { value: "admin", label: "Admin" },
+  { value: "employee", label: "Employee" },
+  { value: "user", label: "User" },
+];
+
 export default function ActivityScreen() {
   const router = useRouter();
   const { user } = useAuth();
@@ -42,6 +51,10 @@ export default function ActivityScreen() {
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [domain, setDomain] = useState("all");
+  const [role, setRole] = useState("all");
+  const [dateFilter, setDateFilter] = useState("");
+  const [dateOpen, setDateOpen] = useState(false);
+  const [dateDraft, setDateDraft] = useState("");
   const [page, setPage] = useState(1);
   const [data, setData] = useState<ActivityResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,6 +78,8 @@ export default function ActivityScreen() {
       try {
         const query = new URLSearchParams({ domain, page: String(targetPage), limit: "30" });
         if (q) query.set("q", q);
+        if (role !== "all") query.set("role", role);
+        if (dateFilter) query.set("date", dateFilter);
         const result = await apiRequest<ActivityResponse>(`/activity?${query.toString()}`);
         setData(result);
       } catch (err) {
@@ -74,7 +89,7 @@ export default function ActivityScreen() {
         setRefreshing(false);
       }
     },
-    [domain, isAdmin, q],
+    [dateFilter, domain, isAdmin, q, role],
   );
 
   useEffect(() => {
@@ -120,6 +135,26 @@ export default function ActivityScreen() {
           <Chip key={option.value} label={option.label} active={domain === option.value} onPress={() => { setDomain(option.value); setPage(1); }} />
         ))}
       </ChipRow>
+      <ChipRow>
+        {ROLES.map((option) => (
+          <Chip key={option.value} label={option.label} active={role === option.value} onPress={() => { setRole(option.value); setPage(1); }} />
+        ))}
+      </ChipRow>
+      <View style={styles.dateRow}>
+        <Button
+          label={dateFilter || "All dates"}
+          size="sm"
+          variant="secondary"
+          icon={CalendarDays}
+          onPress={() => {
+            setDateDraft(dateFilter);
+            setDateOpen(true);
+          }}
+        />
+        {dateFilter ? (
+          <Button label="Clear date" size="sm" variant="ghost" onPress={() => { setDateFilter(""); setPage(1); }} />
+        ) : null}
+      </View>
 
       <SectionTitle
         title="Audit entries"
@@ -159,12 +194,35 @@ export default function ActivityScreen() {
           <Button label="Next" variant="secondary" size="sm" disabled={page >= data.totalPages || loading} onPress={() => setPage((p) => p + 1)} />
         </View>
       ) : null}
+
+      <Dialog
+        visible={dateOpen}
+        title="Filter by date"
+        description="Enter a single date in YYYY-MM-DD format."
+        onClose={() => setDateOpen(false)}
+        footer={
+          <>
+            <Button label="Cancel" variant="secondary" onPress={() => setDateOpen(false)} />
+            <Button
+              label="Apply date"
+              onPress={() => {
+                setDateFilter(dateDraft.trim());
+                setPage(1);
+                setDateOpen(false);
+              }}
+            />
+          </>
+        }
+      >
+        <Field label="Date" value={dateDraft} onChangeText={setDateDraft} placeholder="YYYY-MM-DD" />
+      </Dialog>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   list: { gap: spacing.md },
+  dateRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" },
   card: { gap: spacing.xs },
   rowTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.md },
   action: { color: colors.text, fontSize: 12.5, fontWeight: "600", fontFamily: typography.medium, flex: 1 },
