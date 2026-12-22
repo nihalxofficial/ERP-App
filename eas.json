@@ -8,9 +8,20 @@
       "developmentClient": true,
       "distribution": "internal"
     },
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } },
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://erp-server-flash.vercel.app",
+        "EXPO_PUBLIC_AUTH_URL": "https://erp-flash.vercel.app"
+      }
+    },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://erp-server-flash.vercel.app",
+        "EXPO_PUBLIC_AUTH_URL": "https://erp-flash.vercel.app"
+      }
     }
   },
   "submit": {
