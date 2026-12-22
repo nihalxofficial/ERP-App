@@ -1,21 +1,24 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Download, RefreshCw, Users } from "lucide-react-native";
-import { colors, spacing, toneForStatus, typography } from "@/constants/theme";
+import { Check, ClipboardList, Download, RefreshCw, UserPlus, Users } from "lucide-react-native";
+import { colors, radii, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
-import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
+import { exportCsv } from "@/lib/export-csv";
+import { showToast } from "@/lib/toast";
 import { formatDate, formatMoney, formatNumber, getErrorMessage } from "@/lib/format";
-import type { CustomersResponse } from "@/lib/types";
+import type { AssignableEmployee, CustomersResponse } from "@/lib/types";
 import {
   Badge,
   Button,
   Card,
   Chip,
   ChipRow,
+  Dialog,
   EmptyState,
   ErrorState,
+  Field,
   LoadingState,
   Screen,
   SearchInput,
@@ -40,6 +43,7 @@ const SORTS = [
 export default function CustomersScreen() {
   const router = useRouter();
   const { can } = useAuth();
+  const canEdit = can("orders.edit");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("all");
@@ -49,6 +53,13 @@ export default function CustomersScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [employees, setEmployees] = useState<AssignableEmployee[]>([]);
+  const [assignee, setAssignee] = useState<AssignableEmployee | null>(null);
+  const [assignNote, setAssignNote] = useState("");
+  const [assigning, setAssigning] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -114,6 +125,76 @@ export default function CustomersScreen() {
     );
   };
 
+  const toggleSelected = (id: string) =>
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    );
+
+  const openAssign = async () => {
+    if (selectedIds.length === 0) return;
+    setAssignee(null);
+    setAssignNote("");
+    setAssignOpen(true);
+    if (employees.length === 0) {
+      try {
+        const rows = await apiRequest<AssignableEmployee[]>("/users/assignable");
+        setEmployees(Array.isArray(rows) ? rows : []);
+      } catch (err) {
+        showToast(getErrorMessage(err, "Could not load employees."), "error");
+      }
+    }
+  };
+
+  const saveAssignment = async () => {
+    if (!assignee || selectedIds.length === 0 || !data) return;
+    setAssigning(true);
+    try {
+      const selectedCustomers = data.customers.filter((customer) =>
+        selectedIds.includes(customer.id),
+      );
+      if (selectedCustomers.length === 1) {
+        const customer = selectedCustomers[0];
+        await apiRequest("/customers/assign", {
+          method: "POST",
+          body: {
+            customerKey: customer.id,
+            customerName: customer.name,
+            assigneeId: assignee.id,
+            assigneeName: assignee.name,
+            note: assignNote.trim() || undefined,
+          },
+        });
+      } else {
+        await apiRequest("/customers/assign/bulk", {
+          method: "POST",
+          body: {
+            items: selectedCustomers.map((customer) => ({
+              customerKey: customer.id,
+              customerName: customer.name,
+            })),
+            assigneeId: assignee.id,
+            assigneeName: assignee.name,
+            note: assignNote.trim() || undefined,
+          },
+        });
+      }
+      showToast(
+        `${selectedCustomers.length} customer(s) assigned.`,
+        "success",
+      );
+      setAssignOpen(false);
+      setSelectedIds([]);
+      setSelectionMode(false);
+      setAssignee(null);
+      setAssignNote("");
+      await load(page, "refresh");
+    } catch (err) {
+      showToast(getErrorMessage(err, "Could not assign customer(s)."), "error");
+    } finally {
+      setAssigning(false);
+    }
+  };
+
   return (
     <Screen refreshing={refreshing} onRefresh={() => void load(page, "refresh")}>
       <AppHeader title="Customers" subtitle="Buyers, repeat purchases and cancellations" />
@@ -167,6 +248,38 @@ export default function CustomersScreen() {
         action={
           <View style={styles.headerActions}>
             <Button
+              label="All customer tasks"
+              size="sm"
+              variant="secondary"
+              icon={ClipboardList}
+              onPress={() => router.push("/team-tasks")}
+            />
+            {canEdit ? (
+              <>
+                <Button
+                  label={selectionMode ? "Done" : "Select"}
+                  size="sm"
+                  variant={selectionMode ? "soft" : "secondary"}
+                  onPress={() => {
+                    if (selectionMode) {
+                      setSelectionMode(false);
+                      setSelectedIds([]);
+                    } else {
+                      setSelectionMode(true);
+                    }
+                  }}
+                />
+                <Button
+                  label={`Assign${selectedIds.length ? ` (${selectedIds.length})` : ""}`}
+                  size="sm"
+                  variant="soft"
+                  icon={UserPlus}
+                  disabled={selectedIds.length === 0}
+                  onPress={() => void openAssign()}
+                />
+              </>
+            ) : null}
+            <Button
               label="Export"
               size="sm"
               variant="secondary"
@@ -199,12 +312,28 @@ export default function CustomersScreen() {
           {data.customers.map((customer) => (
             <Pressable
               key={customer.id}
-              onPress={() => router.push(`/customer/${encodeURIComponent(customer.id)}`)}
+              onPress={() =>
+                selectionMode
+                  ? toggleSelected(customer.id)
+                  : router.push(`/customer/${encodeURIComponent(customer.id)}`)
+              }
               accessibilityRole="button"
               style={({ pressed }) => [styles.cardPress, pressed && { opacity: 0.86 }]}
             >
-              <Card style={styles.customerCard}>
+              <Card style={[styles.customerCard, selectedIds.includes(customer.id) && styles.customerSelected]}>
                 <View style={styles.rowTop}>
+                  {selectionMode ? (
+                    <View
+                      style={[
+                        styles.selectBox,
+                        selectedIds.includes(customer.id) && styles.selectBoxOn,
+                      ]}
+                    >
+                      {selectedIds.includes(customer.id) ? (
+                        <Check size={12} color="#ffffff" strokeWidth={2.5} />
+                      ) : null}
+                    </View>
+                  ) : null}
                   <View style={styles.flex}>
                     <Text style={styles.name} numberOfLines={1}>{customer.name || "Customer"}</Text>
                     <Text style={styles.meta} numberOfLines={1}>
@@ -243,6 +372,42 @@ export default function CustomersScreen() {
           <Button label="Next" variant="secondary" size="sm" disabled={page >= data.totalPages || loading} onPress={() => setPage((p) => p + 1)} />
         </View>
       ) : null}
+
+      <Dialog
+        visible={assignOpen}
+        title={`Assign ${selectedIds.length} customer(s)`}
+        description="Choose an employee and optionally add a note."
+        onClose={() => setAssignOpen(false)}
+        footer={
+          <>
+            <Button label="Cancel" variant="secondary" onPress={() => setAssignOpen(false)} disabled={assigning} />
+            <Button label="Assign" onPress={() => void saveAssignment()} loading={assigning} disabled={!assignee || assigning} />
+          </>
+        }
+      >
+        <View style={styles.employeeList}>
+          {employees.filter((employee) => employee.permitted).length === 0 ? (
+            <Text style={styles.meta}>No assignable employees for this store.</Text>
+          ) : (
+            employees
+              .filter((employee) => employee.permitted)
+              .map((employee) => {
+                const active = assignee?.id === employee.id;
+                return (
+                  <Pressable
+                    key={employee.id}
+                    onPress={() => setAssignee(employee)}
+                    style={[styles.employeeRow, active && styles.employeeActive]}
+                  >
+                    <Text style={[styles.name, active && { color: colors.primary }]}>{employee.name}</Text>
+                    {active ? <Badge label="Selected" tone="primary" /> : null}
+                  </Pressable>
+                );
+              })
+          )}
+        </View>
+        <Field label="Assignment note" value={assignNote} onChangeText={setAssignNote} placeholder="Optional note" multiline />
+      </Dialog>
     </Screen>
   );
 }
@@ -254,6 +419,31 @@ const styles = StyleSheet.create({
   list: { gap: spacing.md },
   cardPress: { flex: 1 },
   customerCard: { gap: spacing.sm },
+  customerSelected: { borderColor: colors.primaryBorder, backgroundColor: "rgba(238,242,255,0.5)" },
+  selectBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  employeeList: { maxHeight: 220 },
+  employeeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
+    marginBottom: spacing.sm,
+  },
+  employeeActive: { borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft },
   rowTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.md },
   rowBottom: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
   name: { color: colors.text, fontSize: 14, fontWeight: "700", fontFamily: typography.bold },
