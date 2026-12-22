@@ -150,13 +150,19 @@ export default function StoresScreen() {
         });
         showToast("Store updated.", "success");
       } else {
+        const hasSteadfast = Boolean(
+          form.apiKey.trim() ||
+            form.secretKey.trim() ||
+            form.webhookToken.trim() ||
+            form.baseUrl.trim(),
+        );
         await apiRequest("/stores", {
           method: "POST",
           body: {
             name: form.name.trim(),
             domain: form.domain.trim() || undefined,
             woocommerce: { ...woocommerce, enabled: true },
-            steadfast: Object.keys(steadfast).length > 0 ? steadfast : undefined,
+            steadfast: hasSteadfast ? { ...steadfast, enabled: true } : undefined,
           },
         });
         showToast("Store added.", "success");
