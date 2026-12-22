@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Check, ClipboardList, Download, RefreshCw } from "lucide-react-native";
+import { Check, ClipboardList, Download, ListChecks, RefreshCw } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
 import { exportCsv } from "@/lib/export-csv";
@@ -339,6 +339,13 @@ export default function OrdersScreen() {
         icon={RefreshCw}
         action={
           <View style={styles.headerActions}>
+            <Button
+              label="All order tasks"
+              variant="secondary"
+              size="sm"
+              icon={ListChecks}
+              onPress={() => router.push("/team-tasks")}
+            />
             <Button
               label="Export"
               variant="secondary"

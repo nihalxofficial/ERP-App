@@ -578,6 +578,15 @@ export default function OrderDetailScreen() {
                 <Text style={styles.errorText}>{editError}</Text>
               </View>
             ) : null}
+            <Button
+              label="Assign employee"
+              variant="soft"
+              icon={UserPlus}
+              onPress={() => {
+                setEditOpen(false);
+                setAssignOpen(true);
+              }}
+            />
             <Text style={styles.editLabel}>Status</Text>
             <ChipRow>
               {EDITABLE_STATUSES.map((status) => (
