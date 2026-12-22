@@ -33,6 +33,7 @@ const STATUSES = [
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
   { value: "refunded", label: "Refunded" },
+  { value: "failed", label: "Failed" },
   { value: "return", label: "Return" },
   { value: "resend", label: "Resend" },
   { value: "booked", label: "Booked" },
@@ -54,6 +55,7 @@ const SORTS = [
   { value: "date-asc", label: "Oldest" },
   { value: "id-desc", label: "ID high" },
   { value: "id-asc", label: "ID low" },
+  { value: "modified-desc", label: "Modified" },
 ];
 
 const BULK_STATUSES = [
@@ -62,7 +64,6 @@ const BULK_STATUSES = [
   "on-hold",
   "completed",
   "cancelled",
-  "refunded",
   "failed",
 ];
 

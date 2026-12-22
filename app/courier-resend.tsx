@@ -26,7 +26,6 @@ const EDITABLE_STATUSES = [
   "on-hold",
   "completed",
   "cancelled",
-  "refunded",
   "failed",
 ];
 

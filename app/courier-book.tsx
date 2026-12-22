@@ -147,6 +147,16 @@ export default function CourierBookScreen() {
     }
   };
 
+  const fillFromOrder = (order: UnbookedOrder) => {
+    setOrderId(String(order.id));
+    setInvoice(order.number);
+    setRecipientName(order.customerName);
+    setRecipientPhone(order.phone || "");
+    setRecipientAddress(order.address || "");
+    setCodAmount(String(order.codAmount));
+    setMode("single");
+  };
+
   const toggleOrder = (id: number) => {
     setSelectedIds((current) =>
       current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
@@ -231,11 +241,22 @@ export default function CourierBookScreen() {
           ) : null}
           {unbooked.map((order) => (
             <View key={order.id} style={styles.unbookedRow}>
-              <CheckBox
-                checked={selectedIds.includes(order.id)}
-                onToggle={() => toggleOrder(order.id)}
-                label={`#${order.number} · ${order.customerName}`}
-              />
+              <View style={styles.unbookedTop}>
+                <View style={styles.flex}>
+                  <CheckBox
+                    checked={selectedIds.includes(order.id)}
+                    onToggle={() => toggleOrder(order.id)}
+                    label={`#${order.number} · ${order.customerName}`}
+                  />
+                </View>
+                <Pressable
+                  onPress={() => fillFromOrder(order)}
+                  accessibilityRole="button"
+                  style={styles.fillButton}
+                >
+                  <Text style={styles.fillText}>Fill</Text>
+                </Pressable>
+              </View>
               <View style={styles.unbookedMeta}>
                 <Text style={styles.meta}>
                   {order.phone || "—"} · {order.dateCreated ? formatDateTime(order.dateCreated) : "—"}
@@ -251,6 +272,7 @@ export default function CourierBookScreen() {
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
   formCard: { gap: spacing.md },
   errorBox: {
     backgroundColor: colors.dangerSoft,
@@ -273,6 +295,21 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSoft,
+  },
+  unbookedTop: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  fillButton: {
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.primarySoft,
+    borderRadius: 999,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 5,
+  },
+  fillText: {
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: "700",
+    fontFamily: typography.bold,
   },
   unbookedMeta: {
     flexDirection: "row",

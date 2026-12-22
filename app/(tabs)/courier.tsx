@@ -44,6 +44,7 @@ export default function CourierScreen() {
   const canView = can("courier.view");
   const [filter, setFilter] = useState("all");
   const [range, setRange] = useState("all");
+  const [page, setPage] = useState(1);
   const [data, setData] = useState<CourierResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -60,7 +61,7 @@ export default function CourierScreen() {
       setError(null);
       try {
         const result = await apiRequest<CourierResponse>(
-          `/courier?filter=${filter}&range=${range}&page=1`,
+          `/courier?filter=${filter}&range=${range}&page=${page}`,
         );
         setData(result);
       } catch (err) {
@@ -70,7 +71,7 @@ export default function CourierScreen() {
         setRefreshing(false);
       }
     },
-    [canView, filter, range],
+    [canView, filter, page, range],
   );
 
   useEffect(() => {
@@ -136,7 +137,10 @@ export default function CourierScreen() {
                 key={option.value}
                 label={option.label}
                 active={filter === option.value}
-                onPress={() => setFilter(option.value)}
+                onPress={() => {
+                  setFilter(option.value);
+                  setPage(1);
+                }}
               />
             ))}
           </ChipRow>
@@ -146,7 +150,10 @@ export default function CourierScreen() {
                 key={option.value}
                 label={option.label}
                 active={range === option.value}
-                onPress={() => setRange(option.value)}
+                onPress={() => {
+                  setRange(option.value);
+                  setPage(1);
+                }}
               />
             ))}
           </ChipRow>
@@ -278,6 +285,28 @@ export default function CourierScreen() {
               })}
             </Card>
           ) : null}
+
+          {data && data.totalPages && data.totalPages > 1 ? (
+            <View style={styles.pagination}>
+              <Button
+                label="Previous"
+                variant="secondary"
+                size="sm"
+                disabled={page <= 1 || loading}
+                onPress={() => setPage((current) => Math.max(1, current - 1))}
+              />
+              <Text style={styles.pageLabel}>
+                {data.page || page} / {data.totalPages}
+              </Text>
+              <Button
+                label="Next"
+                variant="secondary"
+                size="sm"
+                disabled={page >= data.totalPages || loading}
+                onPress={() => setPage((current) => current + 1)}
+              />
+            </View>
+          ) : null}
         </>
       )}
     </Screen>
@@ -335,4 +364,11 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   warningText: { color: colors.warning, fontSize: 12, fontFamily: typography.body },
+  pagination: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  pageLabel: { color: colors.textSecondary, fontSize: 12, fontFamily: typography.mono },
 });
