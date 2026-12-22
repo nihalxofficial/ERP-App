@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { CreditCard } from "lucide-react-native";
+import { CreditCard, Download } from "lucide-react-native";
 import { colors, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
+import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
 import { formatMoney, formatNumber, getErrorMessage } from "@/lib/format";
 import type { AccountsData, PaymentDetail } from "@/lib/types";
@@ -98,6 +99,19 @@ export default function SettlementsScreen() {
   const symbol = data?.currencySymbol || "৳";
   const payouts = data?.payouts || [];
   const totalPages = Math.max(1, data?.totalPages || 1);
+  const exportPayouts = () => {
+    void exportCsv(
+      `settlements-${range}`,
+      ["Payment ID", "Date", "Method", "Parcels", "Amount"],
+      payouts.map((payout) => [
+        payout.id,
+        payout.dateLabel || "",
+        payout.method || "",
+        payout.parcels ?? "",
+        payout.amount,
+      ]),
+    );
+  };
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void load(page, "refresh")}>
@@ -124,7 +138,13 @@ export default function SettlementsScreen() {
         </View>
       ) : null}
 
-      <SectionTitle title="Payouts" subtitle="Settlements from SteadFast, not courier charges" icon={CreditCard} tone="primary" />
+      <SectionTitle
+        title="Payouts"
+        subtitle="Settlements from SteadFast, not courier charges"
+        icon={CreditCard}
+        tone="primary"
+        action={<Button label="Export" size="sm" variant="secondary" icon={Download} onPress={exportPayouts} disabled={payouts.length === 0} />}
+      />
       {data && payouts.length === 0 ? (
         <Card><EmptyState title="No payouts in this range" /></Card>
       ) : null}

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Boxes, RefreshCw } from "lucide-react-native";
+import { Boxes, Download, RefreshCw } from "lucide-react-native";
 import { colors, spacing, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
+import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
 import { formatMoney, formatNumber, getErrorMessage } from "@/lib/format";
 import type { ProductsResponse } from "@/lib/types";
@@ -98,6 +99,25 @@ export default function ProductsScreen() {
   }
 
   const symbol = data?.currencySymbol || "৳";
+  const exportCurrent = () => {
+    if (!data) return;
+    void exportCsv(
+      `products-${stock}-${type}`,
+      ["ID", "Name", "SKU", "Type", "Status", "Price", "Stock", "Stock Status", "Low Stock", "Variations"],
+      data.products.map((product) => [
+        product.id,
+        product.name,
+        product.sku || "",
+        product.type || "",
+        product.status || "",
+        product.price ?? "",
+        product.stockQuantity ?? 0,
+        product.stockStatus || "",
+        product.lowStockAmount ?? "",
+        product.variationCount ?? 0,
+      ]),
+    );
+  };
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void load(page, "refresh")}>
@@ -133,6 +153,7 @@ export default function ProductsScreen() {
         tone="violet"
         action={
           <View style={styles.headerActions}>
+            <Button label="Export" size="sm" variant="secondary" icon={Download} onPress={exportCurrent} disabled={!data || data.products.length === 0} />
             <Button label="Categories" size="sm" variant="secondary" onPress={() => router.push("/product-categories")} />
             <Button label="Refresh" size="sm" variant="secondary" icon={RefreshCw} onPress={() => void load(page, "refresh")} />
           </View>

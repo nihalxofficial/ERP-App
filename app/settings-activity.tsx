@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { History, RefreshCw } from "lucide-react-native";
+import { Download, History, RefreshCw } from "lucide-react-native";
 import { colors, radii, spacing, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
+import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
 import { formatDateTime, formatNumber, getErrorMessage } from "@/lib/format";
 import type { ActivityResponse } from "@/lib/types";
@@ -90,6 +91,20 @@ export default function ActivityScreen() {
   }
 
   const items = data?.items || [];
+  const exportCurrent = () => {
+    void exportCsv(
+      `activity-${domain}`,
+      ["When", "Actor", "Role", "Action", "Entity", "Entity ID"],
+      items.map((item) => [
+        formatDateTime(item.createdAt),
+        item.actor || "",
+        item.actorRole || "",
+        item.action,
+        item.entity || "",
+        item.entityId || "",
+      ]),
+    );
+  };
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void load(page, "refresh")}>
@@ -111,6 +126,7 @@ export default function ActivityScreen() {
         subtitle={data ? `${formatNumber(data.totalResults)} entries` : undefined}
         icon={History}
         tone="primary"
+        action={<Button label="Export" size="sm" variant="secondary" icon={Download} onPress={exportCurrent} disabled={items.length === 0} />}
       />
       {loading && !data ? <LoadingState label="Loading activity…" /> : null}
       {error && !data ? <ErrorState message={error} onRetry={() => void load(page)} /> : null}

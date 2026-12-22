@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { BarChart3, RefreshCw } from "lucide-react-native";
+import { BarChart3, Download, RefreshCw } from "lucide-react-native";
 import { colors, radii, spacing, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
+import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
 import { formatMoney, formatNumber, getErrorMessage } from "@/lib/format";
 import type { ReportsData } from "@/lib/types";
@@ -87,13 +88,48 @@ export default function ReportsScreen() {
     return Number(record.amount ?? record.sales ?? record.value ?? record.orders ?? 0) || 0;
   });
 
+  const exportReport = () => {
+    if (!data) return;
+    const rows: Array<Array<string | number>> = [
+      ["Summary", "Total sales", data.totalSales],
+      ["Summary", "Total orders", data.totalOrders],
+      ["Summary", "Average order", data.totalOrders ? data.totalSales / data.totalOrders : 0],
+      ["Courier", "Delivered", courier.delivered ?? 0],
+      ["Courier", "Partial", courier.partial ?? 0],
+      ["Courier", "Cancelled", courier.cancelled ?? 0],
+      ["Courier", "Pending", courier.pending ?? 0],
+      ["Courier", "Success rate", courier.successRate ?? ""],
+      ["Courier", "Cancel ratio", courier.cancelRate ?? ""],
+      ["Operations", "Exchanges", operations.exchangeCount ?? 0],
+      ["Operations", "Reschedules", operations.rescheduleCount ?? 0],
+      ["Operations", "Received parcels", operations.receivedCount ?? 0],
+      ["Operations", "Return charges", operations.returnChargeTotal ?? 0],
+      ["Operations", "Barcode return ratio", operations.barcodeReturnRatio ?? ""],
+    ];
+    for (const product of data.topProducts || []) {
+      rows.push(["Top product", product.name, `${product.quantity} pcs · ${product.revenue}`]);
+    }
+    for (const customer of data.topCustomers || []) {
+      rows.push(["Top customer", customer.name || customer.phone || "Customer", `${customer.orders ?? 0} orders · ${customer.totalSpent ?? customer.revenue ?? 0}`]);
+    }
+    for (const employee of data.employeePerformance || []) {
+      rows.push(["Employee performance", employee.name, `${employee.completed}/${employee.assigned}`]);
+    }
+    void exportCsv(`reports-${range}`, ["Section", "Label", "Value"], rows);
+  };
+
   return (
     <Screen refreshing={refreshing} onRefresh={() => void load("refresh")}>
       <BackHeader
         title="Reports"
         subtitle={data?.rangeLabel ? `${data.rangeLabel} · sales, delivery and operations` : "Sales, delivery and operations"}
         onBack={() => router.back()}
-        right={<Button label="Refresh" size="sm" variant="secondary" icon={RefreshCw} onPress={() => void load("refresh")} />}
+        right={
+          <View style={styles.headerActions}>
+            <Button label="Export" size="sm" variant="secondary" icon={Download} onPress={exportReport} disabled={!data} />
+            <Button label="Refresh" size="sm" variant="secondary" icon={RefreshCw} onPress={() => void load("refresh")} />
+          </View>
+        }
       />
       <ChipRow>
         {RANGES.map((option) => (
@@ -227,6 +263,7 @@ function OpsTile({ label, value, color, money = false, symbol = "৳" }: { label
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
   chartCard: { gap: spacing.md },
   card: { gap: spacing.md },

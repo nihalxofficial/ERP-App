@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Check, ClipboardList, RefreshCw } from "lucide-react-native";
+import { Check, ClipboardList, Download, RefreshCw } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
+import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
 import { formatDateTime, formatMoney, formatNumber, getErrorMessage } from "@/lib/format";
 import type { AssignableEmployee, OrdersResponse } from "@/lib/types";
@@ -250,6 +251,24 @@ export default function OrdersScreen() {
   const rangeLabel = RANGES.find((item) => item.value === range)?.label || range;
   const showInitialLoading = loading && !data;
 
+  const exportCurrent = () => {
+    if (!data) return;
+    void exportCsv(
+      `orders-${range}`,
+      ["Order", "Customer", "Phone", "Status", "Total", "Date", "Assignee", "Consignment"],
+      data.orders.map((order) => [
+        order.number,
+        order.customer,
+        order.phone || "",
+        labelize(order.status),
+        order.total,
+        order.dateLabel || order.date || "",
+        order.assigneeName || "",
+        order.courierConsignmentId || "",
+      ]),
+    );
+  };
+
   return (
     <Screen refreshing={refreshing} onRefresh={() => void load(page, "refresh")}>
       <AppHeader title="Orders" subtitle="Live WooCommerce orders" />
@@ -320,6 +339,14 @@ export default function OrdersScreen() {
         icon={RefreshCw}
         action={
           <View style={styles.headerActions}>
+            <Button
+              label="Export"
+              variant="secondary"
+              size="sm"
+              icon={Download}
+              onPress={exportCurrent}
+              disabled={!data || data.orders.length === 0}
+            />
             <Button
               label={selectionMode ? "Done" : "Select"}
               variant={selectionMode ? "soft" : "secondary"}

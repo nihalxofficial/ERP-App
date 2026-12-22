@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { RefreshCw, Users } from "lucide-react-native";
+import { Download, RefreshCw, Users } from "lucide-react-native";
 import { colors, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
+import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
 import { formatDate, formatMoney, formatNumber, getErrorMessage } from "@/lib/format";
 import type { CustomersResponse } from "@/lib/types";
@@ -94,6 +95,24 @@ export default function CustomersScreen() {
   }
 
   const symbol = data?.currencySymbol || "৳";
+  const exportCurrent = () => {
+    if (!data) return;
+    void exportCsv(
+      `customers-${filter}`,
+      ["Name", "Phone", "Email", "City", "Orders", "Cancelled", "Total Spent", "Last Order", "Assignee"],
+      data.customers.map((customer) => [
+        customer.name,
+        customer.phone || "",
+        customer.email || "",
+        customer.city || "",
+        customer.ordersCount,
+        customer.cancelledCount,
+        customer.totalSpent,
+        customer.lastOrderDate ? formatDate(customer.lastOrderDate) : "",
+        customer.assigneeName || "",
+      ]),
+    );
+  };
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void load(page, "refresh")}>
@@ -146,13 +165,23 @@ export default function CustomersScreen() {
         icon={Users}
         tone="primary"
         action={
-          <Button
-            label="Refresh"
-            size="sm"
-            variant="secondary"
-            icon={RefreshCw}
-            onPress={() => void load(page, "refresh")}
-          />
+          <View style={styles.headerActions}>
+            <Button
+              label="Export"
+              size="sm"
+              variant="secondary"
+              icon={Download}
+              onPress={exportCurrent}
+              disabled={!data || data.customers.length === 0}
+            />
+            <Button
+              label="Refresh"
+              size="sm"
+              variant="secondary"
+              icon={RefreshCw}
+              onPress={() => void load(page, "refresh")}
+            />
+          </View>
         }
       />
 
@@ -221,6 +250,7 @@ export default function CustomersScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   statsRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" },
   list: { gap: spacing.md },
   cardPress: { flex: 1 },
   customerCard: { gap: spacing.sm },

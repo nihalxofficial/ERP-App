@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { BellRing, Plus, Trash2 } from "lucide-react-native";
+import { BellRing, Download, Plus, Trash2 } from "lucide-react-native";
 import { colors, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
+import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
 import { showToast } from "@/lib/toast";
 import { formatDateTime, getErrorMessage, todayKey } from "@/lib/format";
@@ -159,7 +160,34 @@ export default function CourierRemindersScreen() {
         <StatTile label="Total" value={String(stats.total)} />
       </View>
 
-      <SectionTitle title="Reminders" icon={BellRing} tone="warning" />
+      <SectionTitle
+        title="Reminders"
+        icon={BellRing}
+        tone="warning"
+        action={
+          <Button
+            label="Export"
+            size="sm"
+            variant="secondary"
+            icon={Download}
+            disabled={items.length === 0}
+            onPress={() =>
+              void exportCsv(
+                "reminders",
+                ["Type", "Reference", "Due At", "Status", "Note", "Created At"],
+                items.map((item) => [
+                  item.type,
+                  item.referenceId || "",
+                  formatDateTime(item.dueAt),
+                  item.status,
+                  item.note || "",
+                  formatDateTime(item.createdAt),
+                ]),
+              )
+            }
+          />
+        }
+      />
       {loading && items.length === 0 ? <LoadingState label="Loading reminders…" /> : null}
       {error && items.length === 0 ? <ErrorState message={error} onRetry={() => void load("initial")} /> : null}
       {!loading && !error && items.length === 0 ? (

@@ -1,15 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { ChevronLeft, ChevronRight } from "lucide-react-native";
-import {
-  CalendarCheck,
-  CheckCircle2,
-  Clock,
-  ListTodo,
-  Users,
-} from "lucide-react-native";
+import { CalendarCheck, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, ListTodo, Users } from "lucide-react-native";
 import { colors, labelize, spacing, toneForStatus, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
+import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
 import { formatTime, getErrorMessage, todayKey } from "@/lib/format";
 import type { AttendanceResponse, AttendanceRow, EmployeeTask } from "@/lib/types";
@@ -177,6 +171,27 @@ export default function AttendanceScreen() {
         <Text style={styles.dateLabel}>{dateKey}{isToday ? " · Today" : ""}</Text>
         <Button label="Next" size="sm" variant="secondary" icon={ChevronRight} onPress={() => shiftDay(1)} disabled={isToday} />
       </View>
+      <Button
+        label="Export attendance CSV"
+        size="sm"
+        variant="secondary"
+        icon={Download}
+        disabled={items.length === 0}
+        onPress={() =>
+          void exportCsv(
+            `attendance-${dateKey}`,
+            ["Date", "Employee", "Check In", "Check Out", "Status", "Note"],
+            items.map((record) => [
+              record.dateKey,
+              record.user?.name || record.userId,
+              record.checkIn ? formatTime(record.checkIn) : "",
+              record.checkOut ? formatTime(record.checkOut) : "",
+              record.status,
+              record.note || "",
+            ]),
+          )
+        }
+      />
 
       <Card style={styles.card}>
         <SectionTitle title="Today" subtitle={dateKey} icon={CalendarCheck} tone="primary" />

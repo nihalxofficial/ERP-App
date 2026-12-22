@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Plus, ReceiptText, Trash2 } from "lucide-react-native";
+import { Download, Plus, ReceiptText, Trash2 } from "lucide-react-native";
 import { colors, radii, spacing, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
+import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
 import { showToast } from "@/lib/toast";
 import { formatDate, formatMoney, todayKey, getErrorMessage } from "@/lib/format";
@@ -157,6 +158,21 @@ export default function ExpensesScreen() {
 
   const symbol = "৳";
   const items = data?.items || [];
+  const exportCurrent = () => {
+    void exportCsv(
+      "expenses",
+      ["Date", "Category", "Amount", "Payment Method", "Reference", "Note", "Added By"],
+      items.map((item) => [
+        item.date,
+        item.category,
+        item.amount,
+        item.paymentMethod || "",
+        item.referenceId || "",
+        item.note || "",
+        item.createdBy || "",
+      ]),
+    );
+  };
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void load("refresh")}>
@@ -179,7 +195,13 @@ export default function ExpensesScreen() {
         </View>
       ) : null}
 
-      <SectionTitle title="Expense entries" icon={ReceiptText} tone="danger" subtitle={`${items.length} entries`} />
+      <SectionTitle
+        title="Expense entries"
+        icon={ReceiptText}
+        tone="danger"
+        subtitle={`${items.length} entries`}
+        action={<Button label="Export" size="sm" variant="secondary" icon={Download} onPress={exportCurrent} disabled={items.length === 0} />}
+      />
       {!loading && items.length === 0 ? (
         <Card><EmptyState title="No expenses yet" description="Add an expense to start tracking costs." /></Card>
       ) : null}
