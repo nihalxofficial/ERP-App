@@ -43,6 +43,22 @@ export async function loadPermissions(user: AppUser): Promise<PermissionMap> {
     { key: "courier.resend", path: "/courier/resend", method: "POST", body: {} },
     { key: "courier.scan", path: "/scans/history?page=1&perPage=1&range=today" },
     { key: "courier.pickup", path: "/courier/police-stations" },
+    { key: "products.view", path: "/products?page=1" },
+    {
+      key: "products.stock",
+      path: "/products/0/stock",
+      method: "PATCH",
+      body: { direction: "__probe__", quantity: 0 },
+    },
+    { key: "accounts.view", path: "/accounts?range=30days" },
+    {
+      key: "accounts.edit",
+      path: "/expenses",
+      method: "POST",
+      body: { category: "__probe__", amount: -1 },
+    },
+    { key: "reports.view", path: "/reports?range=30days" },
+    { key: "stores.manage", path: "/stores" },
     { key: "notifications.view", path: "/notifications/count" },
     { key: "backup.manage", path: "/backups" },
   ];

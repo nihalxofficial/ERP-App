@@ -380,3 +380,455 @@ export interface EmployeeTask {
   createdAt?: string;
   updatedAt?: string;
 }
+
+export interface AccountsData {
+  currencySymbol?: string;
+  range?: { key: string; label: string; startDate: string; endDate: string };
+  revenue: number;
+  orders: number;
+  averageOrderValue: number;
+  productRevenue?: number;
+  cogs?: number;
+  costedRevenue?: number;
+  grossProfit: number;
+  expensesTotal: number;
+  returnCharges?: number;
+  payoutReceived?: number;
+  receivable?: number;
+  netProfit: number;
+  coverage?: number;
+  monthly?: Array<{
+    key: string;
+    label: string;
+    orders: number;
+    revenue: number;
+    cost: number;
+    profit: number;
+  }>;
+  productRows?: Array<{
+    productId: number | string;
+    name: string;
+    quantity: number;
+    revenue: number;
+    cost?: number | null;
+    profit?: number | null;
+    costKnown?: boolean;
+  }>;
+  balance?: number | null;
+  codInTransit?: number;
+  payouts?: Array<{
+    id: number | string;
+    amount: number;
+    method?: string;
+    parcels?: number | null;
+    dateLabel?: string;
+  }>;
+  payoutsTotal?: number;
+  page?: number;
+  totalPages?: number;
+  warnings?: string[];
+  notes?: string[];
+}
+
+export interface PaymentParcel {
+  consignmentId?: string;
+  invoice?: string;
+  trackingCode?: string;
+  amount?: number;
+  status?: string;
+}
+
+export interface PaymentDetail {
+  id: number | string;
+  amount: number;
+  method?: string;
+  status?: string;
+  dateLabel?: string;
+  parcels?: PaymentParcel[];
+}
+
+export interface ExpenseCategory {
+  id: number;
+  name: string;
+  createdBy?: string | null;
+  createdAt?: string;
+}
+
+export interface ExpenseItem {
+  id: number;
+  date: string;
+  category: string;
+  amount: number;
+  paymentMethod?: string;
+  referenceId?: string;
+  note?: string;
+  createdBy?: string;
+  createdAt?: string;
+}
+
+export interface ExpensesResponse {
+  items: ExpenseItem[];
+  totalAmount: number;
+  dbConnected?: boolean;
+}
+
+export interface ReportsData {
+  rangeKey?: string;
+  rangeLabel?: string;
+  fromDate?: string;
+  toDate?: string;
+  generatedAt?: string;
+  currencySymbol?: string;
+  totalSales: number;
+  totalOrders: number;
+  topProducts?: Array<{ name: string; quantity: number; revenue: number }>;
+  topCustomers?: Array<{ name?: string; phone?: string; orders?: number; totalSpent?: number; revenue?: number }>;
+  sales?: {
+    daily?: Array<{ label: string; amount: number }>;
+    weekly?: Array<{ label: string; amount: number }>;
+    monthly?: Array<{ label: string; amount: number }>;
+  };
+  salesAvailable?: boolean;
+  salesNote?: string;
+  delivery?: Array<{ label: string; value?: number; count?: number; percentage?: number | null }>;
+  deliveryNote?: string;
+  courierStats?: {
+    total?: number;
+    delivered?: number;
+    partial?: number;
+    cancelled?: number;
+    pending?: number;
+    successRate?: number;
+    cancelRate?: number;
+    returnRequestsCount?: number;
+  };
+  operationStats?: {
+    exchangeCount?: number;
+    rescheduleCount?: number;
+    receivedCount?: number;
+    returnChargeTotal?: number;
+    barcodeReturnRatio?: number;
+  };
+  employeePerformance?: Array<{ name: string; assigned: number; completed: number }>;
+  warnings?: string[];
+}
+
+export interface CustomerListItem {
+  id: string;
+  name: string;
+  phone?: string;
+  email?: string;
+  city?: string;
+  address?: string;
+  ordersCount: number;
+  cancelledCount: number;
+  totalSpent: number;
+  lastOrderDate?: string;
+  lastOrderId?: number | null;
+  assigneeName?: string | null;
+}
+
+export interface CustomersResponse {
+  customers: CustomerListItem[];
+  filters?: { q?: string; filter?: string; sort?: string; page?: number };
+  page: number;
+  perPage: number;
+  totalPages: number;
+  totalResults: number;
+  stats?: {
+    totalCustomers: number;
+    repeatCustomers: number;
+    totalOrders: number;
+    customersWithCancellations: number;
+  };
+  currencySymbol?: string;
+  warnings?: string[];
+}
+
+export interface CustomerNote {
+  id: number;
+  customerKey?: string;
+  note: string;
+  createdBy?: string | null;
+  phone?: string | null;
+  createdAt: string;
+}
+
+export interface CustomerOrderSummary {
+  id: number;
+  number: string;
+  status: string;
+  dateCreated?: string;
+  total: number;
+  itemsCount?: number;
+  paymentMethod?: string;
+}
+
+export interface CustomerDetailData {
+  customer: CustomerListItem;
+  orders: CustomerOrderSummary[];
+  cancelledOrders?: CustomerOrderSummary[];
+  fraudScore?: {
+    deliveryRatio: number | null;
+    cancellationRatio: number | null;
+    totalReports?: number;
+    volumeBand?: string | null;
+  } | null;
+  currencySymbol?: string;
+  insights?: {
+    assignedEmployee?: { id: string; name: string } | null;
+    averageOrderValue?: number;
+    firstOrderDate?: string;
+    lastOrderDate?: string;
+    daysSinceLastOrder?: number | null;
+    repeat?: boolean;
+    refundedTotal?: number;
+    codCount?: number;
+    prepaidCount?: number;
+    preferredPaymentMethod?: string;
+    topProducts?: Array<{ name: string; quantity: number; revenue: number }>;
+  };
+}
+
+export interface ProductListItem {
+  id: number;
+  name: string;
+  sku?: string;
+  type?: string;
+  status?: string;
+  price?: number;
+  stockQuantity?: number;
+  stockStatus?: string;
+  lowStockAmount?: number | null;
+  variationCount?: number;
+  attributes?: string[];
+  image?: string | null;
+  dateCreated?: string;
+}
+
+export interface ProductsResponse {
+  products: ProductListItem[];
+  page: number;
+  perPage: number;
+  totalPages: number;
+  totalResults: number;
+  stats?: { total: number; inStock: number; outOfStock: number; variable: number };
+  currencySymbol?: string;
+  warnings?: string[];
+}
+
+export interface ProductVariation {
+  id: number;
+  sku?: string;
+  price?: number;
+  regularPrice?: number;
+  stockQuantity?: number;
+  stockStatus?: string;
+  attributes?: Array<{ name: string; value: string }>;
+  image?: string | null;
+}
+
+export interface ProductDetailData extends ProductListItem {
+  description?: string;
+  shortDescription?: string;
+  images?: string[];
+  regularPrice?: number;
+  salePrice?: number;
+  categories?: string[];
+  attributeOptions?: Array<{ name: string; options: string[] }>;
+  variations?: ProductVariation[];
+}
+
+export interface ProductCategory {
+  id: number;
+  name: string;
+  slug?: string;
+  parent?: number;
+  description?: string;
+  count?: number;
+}
+
+export interface UserRow {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+  phone?: string | null;
+  department?: string | null;
+  designation?: string | null;
+  employeeCode?: string | null;
+  createdAt?: string;
+  lastLoginAt?: string | null;
+  orderAssignments?: number;
+  customerAssignments?: number;
+}
+
+export interface UsersResponse {
+  users: UserRow[];
+  page: number;
+  perPage: number;
+  totalPages: number;
+  totalResults: number;
+  stats?: {
+    total: number;
+    admins: number;
+    employees: number;
+    users: number;
+    active: number;
+    suspended: number;
+  };
+}
+
+export interface OrderAssignmentRow {
+  id: number;
+  orderId: number;
+  orderNumber?: string;
+  customerName?: string;
+  assigneeId: string;
+  assigneeName?: string | null;
+  status: string;
+  note?: string | null;
+  createdBy?: string | null;
+  doneAt?: string | null;
+  createdAt?: string;
+}
+
+export interface CustomerAssignmentRow {
+  id: number;
+  customerKey: string;
+  customerName?: string | null;
+  assigneeId: string;
+  assigneeName?: string | null;
+  status: string;
+  note?: string | null;
+  doneAt?: string | null;
+  createdAt?: string;
+}
+
+export interface AssignmentPage {
+  rows: Array<OrderAssignmentRow | CustomerAssignmentRow>;
+  page: number;
+  totalPages: number;
+  totalResults: number;
+  stats?: { total: number; done: number; pending: number };
+}
+
+export interface ReminderItem {
+  id: number;
+  type: string;
+  referenceId?: string | null;
+  dueAt: string;
+  status: string;
+  note?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PoliceStation {
+  id: number;
+  name: string;
+  district: string;
+  searchTags?: string;
+}
+
+export interface PickupResult {
+  status?: string;
+  message?: string;
+  pickupId?: number;
+  createdAt?: string;
+  estimQty?: number;
+  note?: string;
+}
+
+export interface SettingsData {
+  settings: Record<string, string>;
+  dbConnected?: boolean;
+}
+
+export interface ActivityItem {
+  id: number;
+  storeId?: number | null;
+  actor?: string;
+  actorId?: string | null;
+  actorRole?: string | null;
+  action: string;
+  entity?: string | null;
+  entityId?: string | null;
+  meta?: unknown;
+  createdAt: string;
+}
+
+export interface ActivityResponse {
+  items: ActivityItem[];
+  page: number;
+  perPage: number;
+  totalPages: number;
+  totalResults: number;
+}
+
+export interface StoreIntegrationView {
+  id: number;
+  name: string;
+  domain?: string;
+  currency?: string;
+  currencySymbol?: string;
+  timeZone?: string;
+  isActive: boolean;
+  woocommerce?: {
+    domain?: string;
+    consumerKey?: string;
+    hasConsumerSecret?: boolean;
+    consumerSecretMasked?: string;
+    hasWebhookSecret?: boolean;
+    webhookSecretMasked?: string;
+    wordpressUsername?: string;
+    hasWordpressPassword?: boolean;
+    wordpressPasswordMasked?: string;
+    status?: string;
+    lastError?: string | null;
+    lastCheckedAt?: string | null;
+  };
+  steadfast?: {
+    name?: string;
+    apiKey?: string;
+    hasSecretKey?: boolean;
+    secretKeyMasked?: string;
+    hasWebhookToken?: boolean;
+    webhookTokenMasked?: string;
+    baseUrl?: string;
+    autoBook?: boolean;
+    pickupAddressId?: number | null;
+    status?: string;
+    lastError?: string | null;
+    lastCheckedAt?: string | null;
+  };
+}
+
+export interface StoresResponse {
+  stores: StoreIntegrationView[];
+  activeStoreId?: number | null;
+}
+
+export interface PermissionDefinition {
+  key: string;
+  label: string;
+  description?: string;
+}
+
+export interface PermissionUserRow {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  status: string;
+  lastLoginAt?: string | null;
+  values: Record<string, boolean>;
+  storeIds: number[];
+}
+
+export interface PermissionsAdminResponse {
+  permissions: PermissionDefinition[];
+  stores: Array<{ id: number; name: string }>;
+  users: PermissionUserRow[];
+}

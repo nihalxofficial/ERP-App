@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ChevronDown, Store, UserRound } from "lucide-react-native";
+import { ChevronDown, LayoutGrid, Store, UserRound } from "lucide-react-native";
 import { colors, radii, spacing, typography } from "@/constants/theme";
 import { useStore } from "@/lib/app-context";
 import { NotificationsBell } from "./NotificationsBell";
@@ -32,6 +32,11 @@ export function AppHeader({
         </View>
         <View style={styles.actions}>
           <NotificationsBell />
+          <IconButton
+            icon={LayoutGrid}
+            accessibilityLabel="All modules"
+            onPress={() => router.push("/more")}
+          />
           <IconButton
             icon={UserRound}
             accessibilityLabel="Profile"
