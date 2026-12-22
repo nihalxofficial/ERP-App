@@ -1,21 +1,24 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Boxes, Download, RefreshCw } from "lucide-react-native";
+import { Boxes, Check, Download, RefreshCw, SlidersHorizontal } from "lucide-react-native";
 import { colors, spacing, typography } from "@/constants/theme";
 import { apiRequest } from "@/lib/api";
-import { exportCsv } from "@/lib/export-csv";
 import { useAuth } from "@/lib/app-context";
+import { exportCsv } from "@/lib/export-csv";
+import { showToast } from "@/lib/toast";
 import { formatMoney, formatNumber, getErrorMessage } from "@/lib/format";
-import type { ProductsResponse } from "@/lib/types";
+import type { ProductListItem, ProductsResponse } from "@/lib/types";
 import {
   Badge,
   Button,
   Card,
   Chip,
   ChipRow,
+  Dialog,
   EmptyState,
   ErrorState,
+  Field,
   LoadingState,
   Screen,
   SearchInput,
@@ -55,6 +58,15 @@ export default function ProductsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [stockTarget, setStockTarget] = useState<ProductListItem | null>(null);
+  const [stockDirection, setStockDirection] = useState<"in" | "out">("in");
+  const [stockQty, setStockQty] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkAction, setBulkAction] = useState<"set" | "add" | "subtract">("add");
+  const [bulkQty, setBulkQty] = useState("");
+  const [savingStock, setSavingStock] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -99,6 +111,67 @@ export default function ProductsScreen() {
   }
 
   const symbol = data?.currencySymbol || "৳";
+  const canStock = can("products.stock");
+  const toggleSelected = (id: number) =>
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+    );
+  const clearSelection = () => {
+    setSelectedIds([]);
+    setSelectionMode(false);
+  };
+  const adjustSingleStock = async () => {
+    if (!stockTarget) return;
+    const quantity = Number(stockQty);
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      showToast("Enter a valid quantity.", "error");
+      return;
+    }
+    setSavingStock(true);
+    try {
+      const result = await apiRequest<{ stock: number }>(`/products/${stockTarget.id}/stock`, {
+        method: "PATCH",
+        body: { direction: stockDirection, quantity },
+      });
+      showToast(`Stock updated to ${result.stock}.`, "success");
+      setStockTarget(null);
+      setStockQty("");
+      await load(page, "refresh");
+    } catch (err) {
+      showToast(getErrorMessage(err, "Could not update stock."), "error");
+    } finally {
+      setSavingStock(false);
+    }
+  };
+  const applyBulkStock = async () => {
+    const quantity = Number(bulkQty);
+    if (selectedIds.length === 0) return;
+    if (!Number.isInteger(quantity) || quantity < 0) {
+      showToast("Enter a valid quantity.", "error");
+      return;
+    }
+    setSavingStock(true);
+    try {
+      const results = await apiRequest<Array<{ id: number; stock?: number; error?: string }>>(
+        "/products/bulk-stock",
+        { method: "POST", body: { ids: selectedIds, action: bulkAction, quantity } },
+      );
+      const succeeded = Array.isArray(results) ? results.filter((row) => !row.error).length : 0;
+      const failed = Array.isArray(results) ? results.length - succeeded : 0;
+      showToast(
+        `Bulk stock finished: ${succeeded} updated${failed ? `, ${failed} failed` : ""}.`,
+        failed ? "warning" : "success",
+      );
+      setBulkOpen(false);
+      setBulkQty("");
+      clearSelection();
+      await load(page, "refresh");
+    } catch (err) {
+      showToast(getErrorMessage(err, "Could not update bulk stock."), "error");
+    } finally {
+      setSavingStock(false);
+    }
+  };
   const exportCurrent = () => {
     if (!data) return;
     void exportCsv(
@@ -153,6 +226,26 @@ export default function ProductsScreen() {
         tone="violet"
         action={
           <View style={styles.headerActions}>
+            {canStock ? (
+              <>
+                <Button
+                  label={selectionMode ? "Done" : "Select"}
+                  size="sm"
+                  variant={selectionMode ? "soft" : "secondary"}
+                  onPress={() => {
+                    if (selectionMode) clearSelection();
+                    else setSelectionMode(true);
+                  }}
+                />
+                <Button
+                  label={`Bulk stock${selectedIds.length ? ` (${selectedIds.length})` : ""}`}
+                  size="sm"
+                  variant="soft"
+                  disabled={selectedIds.length === 0}
+                  onPress={() => setBulkOpen(true)}
+                />
+              </>
+            ) : null}
             <Button label="Export" size="sm" variant="secondary" icon={Download} onPress={exportCurrent} disabled={!data || data.products.length === 0} />
             <Button label="Categories" size="sm" variant="secondary" onPress={() => router.push("/product-categories")} />
             <Button label="Refresh" size="sm" variant="secondary" icon={RefreshCw} onPress={() => void load(page, "refresh")} />
@@ -180,12 +273,23 @@ export default function ProductsScreen() {
             return (
               <Pressable
                 key={product.id}
-                onPress={() => router.push(`/product/${product.id}`)}
+                onPress={() =>
+                  selectionMode
+                    ? toggleSelected(product.id)
+                    : router.push(`/product/${product.id}`)
+                }
                 accessibilityRole="button"
                 style={({ pressed }) => [pressed && { opacity: 0.86 }]}
               >
-                <Card style={styles.productCard}>
+                <Card style={[styles.productCard, selectedIds.includes(product.id) && styles.productSelected]}>
                   <View style={styles.rowTop}>
+                    {selectionMode ? (
+                      <View style={[styles.selectBox, selectedIds.includes(product.id) && styles.selectBoxOn]}>
+                        {selectedIds.includes(product.id) ? (
+                          <Check size={12} color="#ffffff" strokeWidth={2.5} />
+                        ) : null}
+                      </View>
+                    ) : null}
                     <View style={styles.flex}>
                       <Text style={styles.name} numberOfLines={2}>{product.name}</Text>
                       <Text style={styles.meta} numberOfLines={1}>
@@ -201,7 +305,22 @@ export default function ProductsScreen() {
                     <Text style={styles.meta} numberOfLines={1}>
                       {product.attributes?.length ? product.attributes.join(" · ") : `${product.variationCount ?? 0} variation(s)`}
                     </Text>
-                    <Text style={styles.price}>{formatMoney(product.price, symbol)}</Text>
+                    <View style={styles.rowActions}>
+                      {canStock && !selectionMode ? (
+                        <Button
+                          label="Stock"
+                          size="sm"
+                          variant="soft"
+                          icon={SlidersHorizontal}
+                          onPress={() => {
+                            setStockTarget(product);
+                            setStockDirection("in");
+                            setStockQty("");
+                          }}
+                        />
+                      ) : null}
+                      <Text style={styles.price}>{formatMoney(product.price, symbol)}</Text>
+                    </View>
                   </View>
                 </Card>
               </Pressable>
@@ -217,6 +336,45 @@ export default function ProductsScreen() {
           <Button label="Next" variant="secondary" size="sm" disabled={page >= data.totalPages || loading} onPress={() => setPage((p) => p + 1)} />
         </View>
       ) : null}
+
+      <Dialog
+        visible={Boolean(stockTarget)}
+        title={`Stock in/out · ${stockTarget?.name || "Product"}`}
+        description="This updates ERP stock only. WooCommerce stock is never changed."
+        onClose={() => setStockTarget(null)}
+        footer={
+          <>
+            <Button label="Cancel" variant="secondary" onPress={() => setStockTarget(null)} disabled={savingStock} />
+            <Button label="Apply stock" onPress={() => void adjustSingleStock()} loading={savingStock} disabled={savingStock} />
+          </>
+        }
+      >
+        <ChipRow>
+          <Chip label="Stock in" active={stockDirection === "in"} onPress={() => setStockDirection("in")} />
+          <Chip label="Stock out" active={stockDirection === "out"} onPress={() => setStockDirection("out")} />
+        </ChipRow>
+        <Field label="Quantity" value={stockQty} onChangeText={setStockQty} keyboardType="number-pad" placeholder="e.g. 10" />
+      </Dialog>
+
+      <Dialog
+        visible={bulkOpen}
+        title={`Bulk stock · ${selectedIds.length} product(s)`}
+        description="Apply the same ERP stock change to every selected product."
+        onClose={() => setBulkOpen(false)}
+        footer={
+          <>
+            <Button label="Cancel" variant="secondary" onPress={() => setBulkOpen(false)} disabled={savingStock} />
+            <Button label="Apply bulk stock" onPress={() => void applyBulkStock()} loading={savingStock} disabled={savingStock} />
+          </>
+        }
+      >
+        <ChipRow>
+          <Chip label="Add" active={bulkAction === "add"} onPress={() => setBulkAction("add")} />
+          <Chip label="Subtract" active={bulkAction === "subtract"} onPress={() => setBulkAction("subtract")} />
+          <Chip label="Set" active={bulkAction === "set"} onPress={() => setBulkAction("set")} />
+        </ChipRow>
+        <Field label="Quantity" value={bulkQty} onChangeText={setBulkQty} keyboardType="number-pad" placeholder="e.g. 5" />
+      </Dialog>
     </Screen>
   );
 }
@@ -227,6 +385,19 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
   list: { gap: spacing.md },
   productCard: { gap: spacing.sm },
+  productSelected: { borderColor: colors.primaryBorder, backgroundColor: "rgba(238,242,255,0.5)" },
+  selectBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  rowActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   rowTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.md },
   rowBottom: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
   name: { color: colors.text, fontSize: 13.5, fontWeight: "700", fontFamily: typography.bold },
