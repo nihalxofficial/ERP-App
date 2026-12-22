@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import {
   CalendarCheck,
   CheckCircle2,
@@ -35,7 +36,8 @@ const TASK_FILTERS = [
 
 export default function AttendanceScreen() {
   const { user } = useAuth();
-  const dateKey = useMemo(() => todayKey(), []);
+  const [dateKey, setDateKey] = useState(() => todayKey());
+  const isToday = dateKey === todayKey();
   const [attendance, setAttendance] = useState<AttendanceResponse | null>(null);
   const [tasks, setTasks] = useState<EmployeeTask[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,13 +86,19 @@ export default function AttendanceScreen() {
     return base;
   }, [tasks, taskFilter, user?.id, user?.role]);
 
-  const markAttendance = async (action: "check-in" | "check-out") => {
+  const shiftDay = (delta: number) => {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    const shifted = new Date(Date.UTC(year, month - 1, day + delta));
+    setDateKey(shifted.toISOString().slice(0, 10));
+  };
+
+  const markAttendance = async (action: "check-in" | "check-out", userId?: string) => {
     setBusyAttendance(true);
     setActionError(null);
     try {
       await apiRequest(`/users/attendance/${action}`, {
         method: "POST",
-        body: {},
+        body: userId ? { userId } : {},
       });
       await load("refresh");
     } catch (err) {
@@ -164,6 +172,12 @@ export default function AttendanceScreen() {
         </View>
       ) : null}
 
+      <View style={styles.dateRow}>
+        <Button label="Prev" size="sm" variant="secondary" icon={ChevronLeft} onPress={() => shiftDay(-1)} />
+        <Text style={styles.dateLabel}>{dateKey}{isToday ? " · Today" : ""}</Text>
+        <Button label="Next" size="sm" variant="secondary" icon={ChevronRight} onPress={() => shiftDay(1)} disabled={isToday} />
+      </View>
+
       <Card style={styles.card}>
         <SectionTitle title="Today" subtitle={dateKey} icon={CalendarCheck} tone="primary" />
         <View style={styles.attendanceHeader}>
@@ -188,7 +202,9 @@ export default function AttendanceScreen() {
             <Badge label="Absent" tone="neutral" />
           )}
         </View>
-        <View style={styles.attendanceActions}>{attendanceAction()}</View>
+        <View style={styles.attendanceActions}>
+          {isToday ? attendanceAction() : <Badge label="View only — check in/out is for today" tone="neutral" />}
+        </View>
       </Card>
 
       {loading && !attendance ? <LoadingState label="Loading attendance…" /> : null}
@@ -228,6 +244,23 @@ export default function AttendanceScreen() {
                   label={labelize(record.status)}
                   tone={toneForStatus(record.status)}
                 />
+                {isToday && !record.checkIn ? (
+                  <Button
+                    label="In"
+                    size="sm"
+                    variant="secondary"
+                    disabled={busyAttendance}
+                    onPress={() => void markAttendance("check-in", record.userId)}
+                  />
+                ) : isToday && !record.checkOut ? (
+                  <Button
+                    label="Out"
+                    size="sm"
+                    variant="secondary"
+                    disabled={busyAttendance}
+                    onPress={() => void markAttendance("check-out", record.userId)}
+                  />
+                ) : null}
               </View>
             ))}
           </Card>
@@ -295,6 +328,18 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   card: { gap: spacing.md },
   section: { gap: spacing.md },
+  dateRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  dateLabel: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "600",
+    fontFamily: typography.mono,
+  },
   attendanceHeader: {
     flexDirection: "row",
     alignItems: "center",

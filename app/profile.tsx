@@ -5,17 +5,24 @@ import {
   Check,
   DatabaseBackup,
   LogOut,
+  Pencil,
   ShieldCheck,
   Store,
   UserRound,
 } from "lucide-react-native";
 import { colors, labelize, radii, spacing, typography } from "@/constants/theme";
+import { apiRequest } from "@/lib/api";
 import { useAuth, useStore } from "@/lib/app-context";
+import { showToast } from "@/lib/toast";
+import { getErrorMessage } from "@/lib/format";
+import type { AppUser } from "@/lib/types";
 import {
   BackHeader,
   Badge,
   Button,
   Card,
+  Dialog,
+  Field,
   InfoRow,
   Screen,
   SectionTitle,
@@ -27,8 +34,54 @@ export default function ProfileScreen() {
   const { stores, selectedStoreId, selectStore } = useStore();
   const [busyStoreId, setBusyStoreId] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [localProfile, setLocalProfile] = useState<Partial<AppUser>>({});
+  const [editOpen, setEditOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    name: "",
+    phone: "",
+    department: "",
+    designation: "",
+  });
 
   if (!user) return null;
+  const displayUser: AppUser = { ...user, ...localProfile };
+
+  const openEdit = () => {
+    setForm({
+      name: displayUser.name || "",
+      phone: displayUser.phone || "",
+      department: displayUser.department || "",
+      designation: displayUser.designation || "",
+    });
+    setEditOpen(true);
+  };
+
+  const saveProfile = async () => {
+    if (form.name.trim().length < 2) {
+      showToast("Name must be at least 2 characters.", "error");
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await apiRequest<Partial<AppUser>>("/users/me", {
+        method: "PATCH",
+        body: {
+          name: form.name.trim(),
+          phone: form.phone.trim() || undefined,
+          department: form.department.trim() || undefined,
+          designation: form.designation.trim() || undefined,
+        },
+      });
+      setLocalProfile((current) => ({ ...current, ...updated, ...form }));
+      setEditOpen(false);
+      showToast("Profile updated.", "success");
+    } catch (err) {
+      showToast(getErrorMessage(err, "Could not update profile."), "error");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const grantedPermissions = Object.entries(permissions)
     .filter(([, value]) => value)
@@ -62,18 +115,24 @@ export default function ProfileScreen() {
       ) : null}
 
       <Card style={styles.card}>
-        <SectionTitle title="Account" icon={UserRound} tone="primary" />
-        <InfoRow label="Name" value={user.name || "—"} />
-        <InfoRow label="Email" value={user.email || "—"} />
+        <SectionTitle
+          title="Account"
+          subtitle="Email, role and employee code are managed by an admin"
+          icon={UserRound}
+          tone="primary"
+          action={<Button label="Edit" size="sm" variant="secondary" icon={Pencil} onPress={openEdit} />}
+        />
+        <InfoRow label="Name" value={displayUser.name || "—"} />
+        <InfoRow label="Email" value={displayUser.email || "—"} />
         <View style={styles.badgeRow}>
-          <Badge label={labelize(user.role)} tone={user.role === "admin" ? "primary" : "info"} />
-          <Badge label={labelize(user.status)} tone={user.status === "active" ? "success" : "danger"} />
+          <Badge label={labelize(displayUser.role)} tone={displayUser.role === "admin" ? "primary" : "info"} />
+          <Badge label={labelize(displayUser.status)} tone={displayUser.status === "active" ? "success" : "danger"} />
         </View>
-        {user.phone ? <InfoRow label="Phone" value={user.phone} mono /> : null}
-        {user.department ? <InfoRow label="Department" value={user.department} /> : null}
-        {user.designation ? <InfoRow label="Designation" value={user.designation} /> : null}
-        {user.employeeCode ? (
-          <InfoRow label="Employee code" value={user.employeeCode} mono />
+        {displayUser.phone ? <InfoRow label="Phone" value={displayUser.phone} mono /> : null}
+        {displayUser.department ? <InfoRow label="Department" value={displayUser.department} /> : null}
+        {displayUser.designation ? <InfoRow label="Designation" value={displayUser.designation} /> : null}
+        {displayUser.employeeCode ? (
+          <InfoRow label="Employee code" value={displayUser.employeeCode} mono />
         ) : null}
       </Card>
 
@@ -167,6 +226,24 @@ export default function ProfileScreen() {
         onPress={() => void handleLogout()}
         fullWidth
       />
+
+      <Dialog
+        visible={editOpen}
+        title="Edit information"
+        description="Update your profile details. Name is required."
+        onClose={() => setEditOpen(false)}
+        footer={
+          <>
+            <Button label="Cancel" variant="secondary" onPress={() => setEditOpen(false)} disabled={saving} />
+            <Button label="Save information" onPress={() => void saveProfile()} loading={saving} disabled={saving} />
+          </>
+        }
+      >
+        <Field label="Name" value={form.name} onChangeText={(value) => setForm((c) => ({ ...c, name: value }))} />
+        <Field label="Phone" value={form.phone} onChangeText={(value) => setForm((c) => ({ ...c, phone: value }))} keyboardType="phone-pad" />
+        <Field label="Department" value={form.department} onChangeText={(value) => setForm((c) => ({ ...c, department: value }))} />
+        <Field label="Designation" value={form.designation} onChangeText={(value) => setForm((c) => ({ ...c, designation: value }))} />
+      </Dialog>
     </Screen>
   );
 }

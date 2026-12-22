@@ -9,6 +9,7 @@ import { colors, labelize, spacing, toneForStatus, typography } from "@/constant
 import { authClient } from "@/lib/auth";
 import { apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
+import { showToast } from "@/lib/toast";
 import { formatDateTime, getErrorMessage } from "@/lib/format";
 import type { BackupDownloadResponse, BackupListResponse, BackupSummary } from "@/lib/types";
 import {
@@ -16,6 +17,8 @@ import {
   Badge,
   Button,
   Card,
+  Chip,
+  ChipRow,
   Dialog,
   EmptyState,
   ErrorState,
@@ -51,6 +54,13 @@ export default function BackupScreen() {
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [scheduleForm, setScheduleForm] = useState({
+    frequency: "daily",
+    time: "00:00",
+    retention: "14",
+  });
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -96,6 +106,46 @@ export default function BackupScreen() {
       setError(getErrorMessage(err, "Could not create backup."));
     } finally {
       setRunning(false);
+    }
+  };
+
+  const openSchedule = () => {
+    const current = data?.schedule;
+    setScheduleForm({
+      frequency: current?.frequency || "daily",
+      time: current?.time || "00:00",
+      retention: String(current?.retention || 14),
+    });
+    setScheduleOpen(true);
+  };
+
+  const saveSchedule = async () => {
+    const retention = Number(scheduleForm.retention);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(scheduleForm.time.trim())) {
+      showToast("Time must use HH:mm (24-hour) format.", "error");
+      return;
+    }
+    if (!Number.isInteger(retention) || retention < 1 || retention > 90) {
+      showToast("Retention must be between 1 and 90.", "error");
+      return;
+    }
+    setScheduleSaving(true);
+    try {
+      await apiRequest("/backups/schedule", {
+        method: "PATCH",
+        body: {
+          frequency: scheduleForm.frequency,
+          retention,
+          time: scheduleForm.time.trim(),
+        },
+      });
+      showToast("Backup schedule saved.", "success");
+      setScheduleOpen(false);
+      await load("refresh");
+    } catch (err) {
+      showToast(getErrorMessage(err, "Could not save schedule."), "error");
+    } finally {
+      setScheduleSaving(false);
     }
   };
 
@@ -256,6 +306,14 @@ export default function BackupScreen() {
           }
           icon={DatabaseBackup}
           tone="primary"
+          action={
+            <Button
+              label="Schedule"
+              size="sm"
+              variant="secondary"
+              onPress={openSchedule}
+            />
+          }
         />
         <View style={styles.actions}>
           <Button
@@ -343,6 +401,39 @@ export default function BackupScreen() {
           </Card>
         );
       })}
+
+      <Dialog
+        visible={scheduleOpen}
+        title="Backup schedule"
+        description="Automatic backups run at a fixed local time in the store timezone (Asia/Dhaka by default)."
+        onClose={() => setScheduleOpen(false)}
+        footer={
+          <>
+            <Button label="Cancel" variant="secondary" onPress={() => setScheduleOpen(false)} disabled={scheduleSaving} />
+            <Button label="Save schedule" onPress={() => void saveSchedule()} loading={scheduleSaving} disabled={scheduleSaving} />
+          </>
+        }
+      >
+        <Text style={styles.meta}>Frequency</Text>
+        <ChipRow>
+          <Chip label="Off" active={scheduleForm.frequency === "off"} onPress={() => setScheduleForm((c) => ({ ...c, frequency: "off" }))} />
+          <Chip label="Daily" active={scheduleForm.frequency === "daily"} onPress={() => setScheduleForm((c) => ({ ...c, frequency: "daily" }))} />
+          <Chip label="Weekly" active={scheduleForm.frequency === "weekly"} onPress={() => setScheduleForm((c) => ({ ...c, frequency: "weekly" }))} />
+        </ChipRow>
+        <Field
+          label="Backup time (HH:mm, 24-hour)"
+          value={scheduleForm.time}
+          onChangeText={(value) => setScheduleForm((c) => ({ ...c, time: value }))}
+          placeholder="00:00"
+        />
+        <Field
+          label="Retention (1–90 snapshots)"
+          value={scheduleForm.retention}
+          onChangeText={(value) => setScheduleForm((c) => ({ ...c, retention: value }))}
+          keyboardType="number-pad"
+          placeholder="14"
+        />
+      </Dialog>
 
       <Dialog
         visible={Boolean(downloadTarget)}
