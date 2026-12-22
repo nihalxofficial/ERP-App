@@ -4,18 +4,31 @@ import { useRouter } from "expo-router";
 import { colors, spacing, typography } from "@/constants/theme";
 import { ApiError, apiRequest } from "@/lib/api";
 import { useAuth } from "@/lib/app-context";
+import { showToast } from "@/lib/toast";
 import { getErrorMessage } from "@/lib/format";
 import type { OrderDetail } from "@/lib/types";
 import {
   BackHeader,
   Button,
   Card,
+  Chip,
+  ChipRow,
   Dialog,
   EmptyState,
   Field,
   Screen,
   SectionTitle,
 } from "@/components/ui";
+
+const EDITABLE_STATUSES = [
+  "pending",
+  "processing",
+  "on-hold",
+  "completed",
+  "cancelled",
+  "refunded",
+  "failed",
+];
 
 export default function CourierResendScreen() {
   const router = useRouter();
@@ -28,6 +41,8 @@ export default function CourierResendScreen() {
   const [codAmount, setCodAmount] = useState("");
   const [note, setNote] = useState("");
   const [orderId, setOrderId] = useState<number | null>(null);
+  const [status, setStatus] = useState("processing");
+  const [savingOrder, setSavingOrder] = useState(false);
   const [loadingOrder, setLoadingOrder] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +75,7 @@ export default function CourierResendScreen() {
     try {
       const order = await apiRequest<OrderDetail>(`/orders/${id}`);
       setOrderId(order.id);
+      setStatus(order.status || "processing");
       const base = (order.invoice || `INV-${order.number}`).replace(/-R-\d+$/, "");
       setInvoice(`${base}-R-${Math.floor(100000 + Math.random() * 900000)}`);
       setRecipientName(order.customerName || `${order.firstName || ""} ${order.lastName || ""}`.trim());
@@ -71,6 +87,31 @@ export default function CourierResendScreen() {
       setError(getErrorMessage(err, "Could not load this order."));
     } finally {
       setLoadingOrder(false);
+    }
+  };
+
+  const saveOrder = async () => {
+    if (!orderId || !can("orders.edit")) return;
+    setSavingOrder(true);
+    setError(null);
+    try {
+      await apiRequest(`/orders/${orderId}`, {
+        method: "PATCH",
+        body: {
+          status,
+          codAmount: Number(codAmount) || 0,
+          name: recipientName.trim(),
+          phone: recipientPhone.trim(),
+          address: recipientAddress.trim(),
+          invoice: invoice.trim(),
+          customerNote: note.trim(),
+        },
+      });
+      showToast("Order saved to WooCommerce.", "success");
+    } catch (err) {
+      showToast(getErrorMessage(err, "Could not save order."), "error");
+    } finally {
+      setSavingOrder(false);
     }
   };
 
@@ -160,17 +201,33 @@ export default function CourierResendScreen() {
       {orderId ? (
         <Card style={styles.card}>
           <SectionTitle title={`Order #${orderId}`} subtitle="Review and resend" />
+          <Text style={styles.label}>Status</Text>
+          <ChipRow>
+            {EDITABLE_STATUSES.map((option) => (
+              <Chip key={option} label={option} active={status === option} onPress={() => setStatus(option)} />
+            ))}
+          </ChipRow>
           <Field label="New invoice" value={invoice} onChangeText={setInvoice} autoCapitalize="characters" />
           <Field label="Recipient name" value={recipientName} onChangeText={setRecipientName} />
           <Field label="Phone" value={recipientPhone} onChangeText={setRecipientPhone} keyboardType="phone-pad" />
           <Field label="Address" value={recipientAddress} onChangeText={setRecipientAddress} multiline />
           <Field label="COD amount" value={codAmount} onChangeText={setCodAmount} keyboardType="decimal-pad" />
           <Field label="Note" value={note} onChangeText={setNote} multiline />
+          {can("orders.edit") ? (
+            <Button
+              label="Save to WooCommerce"
+              variant="secondary"
+              onPress={() => void saveOrder()}
+              loading={savingOrder}
+              disabled={savingOrder || submitting}
+              fullWidth
+            />
+          ) : null}
           <Button
             label="Resend parcel"
             onPress={() => void submit(false)}
             loading={submitting}
-            disabled={submitting}
+            disabled={submitting || savingOrder}
             size="lg"
             fullWidth
           />
@@ -205,6 +262,7 @@ export default function CourierResendScreen() {
 
 const styles = StyleSheet.create({
   card: { gap: spacing.md },
+  label: { color: colors.textSecondary, fontSize: 12, fontWeight: "500", fontFamily: typography.medium },
   flex: { flex: 1, minWidth: 0 },
   loadRow: { flexDirection: "row", alignItems: "flex-end", gap: spacing.sm },
   loadButton: { marginBottom: 1 },
