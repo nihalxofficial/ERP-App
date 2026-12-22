@@ -33,6 +33,15 @@ const STATUS_FILTERS = [
   { value: "pending", label: "Pending" },
   { value: "done", label: "Done" },
 ];
+const RANGE_FILTERS = [
+  { value: "all", label: "All time" },
+  { value: "today", label: "Today" },
+  { value: "yesterday", label: "Yesterday" },
+  { value: "7days", label: "7D" },
+  { value: "30days", label: "30D" },
+  { value: "6months", label: "6M" },
+  { value: "1year", label: "1Y" },
+];
 
 export default function TeamTasksScreen() {
   const router = useRouter();
@@ -42,6 +51,7 @@ export default function TeamTasksScreen() {
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
+  const [range, setRange] = useState("all");
   const [page, setPage] = useState(1);
   const [data, setData] = useState<AssignmentPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -67,7 +77,7 @@ export default function TeamTasksScreen() {
         const query = new URLSearchParams({
           status,
           sort: "created-desc",
-          range: "all",
+          range,
           page: String(targetPage),
         });
         if (q) query.set("q", q);
@@ -81,7 +91,7 @@ export default function TeamTasksScreen() {
         setRefreshing(false);
       }
     },
-    [mode, q, status, user],
+    [mode, q, range, status, user],
   );
 
   useEffect(() => {
@@ -131,6 +141,11 @@ export default function TeamTasksScreen() {
       <ChipRow>
         {STATUS_FILTERS.map((option) => (
           <Chip key={option.value} label={option.label} active={status === option.value} onPress={() => { setStatus(option.value); setPage(1); }} />
+        ))}
+      </ChipRow>
+      <ChipRow>
+        {RANGE_FILTERS.map((option) => (
+          <Chip key={option.value} label={option.label} active={range === option.value} onPress={() => { setRange(option.value); setPage(1); }} />
         ))}
       </ChipRow>
 
