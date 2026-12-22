@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Boxes, SlidersHorizontal } from "lucide-react-native";
 import { colors, spacing, typography } from "@/constants/theme";
@@ -39,6 +39,12 @@ export default function ProductDetailScreen() {
   const [direction, setDirection] = useState<"in" | "out">("in");
   const [quantity, setQuantity] = useState("");
   const [busy, setBusy] = useState(false);
+  const [costInfo, setCostInfo] = useState<{
+    cost?: number | null;
+    stock?: number | null;
+    note?: string | null;
+    source?: string | null;
+  } | null>(null);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -50,8 +56,17 @@ export default function ProductDetailScreen() {
       else setLoading(true);
       setError(null);
       try {
-        const data = await apiRequest<ProductDetailData>(`/products/${productId}`);
+        const [data, costData] = await Promise.all([
+          apiRequest<ProductDetailData>(`/products/${productId}`),
+          apiRequest<{
+            cost?: number | null;
+            stock?: number | null;
+            note?: string | null;
+            source?: string | null;
+          } | null>(`/products/${productId}/cost`).catch(() => null),
+        ]);
         setDetail(data);
+        setCostInfo(costData);
       } catch (err) {
         setError(getErrorMessage(err, "Could not load this product."));
       } finally {
@@ -117,6 +132,9 @@ export default function ProductDetailScreen() {
   if (!detail) return null;
 
   const symbol = "৳";
+  const gallery = (detail.images || []).filter(Boolean);
+  const stockValue =
+    Number(costInfo?.cost ?? 0) * Number(detail.stockQuantity ?? 0);
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => void load("refresh")}>
@@ -144,8 +162,29 @@ export default function ProductDetailScreen() {
         <InfoRow label="Stock status" value={detail.stockStatus || "—"} />
         <InfoRow label="Low stock threshold" value={detail.lowStockAmount != null ? formatNumber(detail.lowStockAmount) : "—"} />
         <InfoRow label="Stock source" value="ERP (not WooCommerce)" />
+        {costInfo ? (
+          <>
+            <InfoRow label="ERP cost" value={formatMoney(Number(costInfo.cost ?? 0), symbol)} />
+            <InfoRow label="Stock value" value={formatMoney(stockValue, symbol)} />
+            {costInfo.note ? <InfoRow label="Cost note" value={costInfo.note} /> : null}
+            {costInfo.source ? <InfoRow label="Cost source" value={costInfo.source} /> : null}
+          </>
+        ) : (
+          <InfoRow label="ERP cost" value="Not set" />
+        )}
         <InfoRow label="Categories" value={detail.categories?.join(", ") || "—"} />
       </Card>
+
+      {gallery.length > 0 ? (
+        <Card style={styles.card}>
+          <SectionTitle title="Gallery" subtitle={`${gallery.length} image(s)`} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.galleryRow}>
+            {gallery.map((uri, index) => (
+              <Image key={`${uri}-${index}`} source={{ uri }} style={styles.galleryImage} resizeMode="cover" />
+            ))}
+          </ScrollView>
+        </Card>
+      ) : null}
 
       {detail.categories && detail.categories.length > 0 ? (
         <ChipRow>
@@ -225,4 +264,11 @@ const styles = StyleSheet.create({
   rowTitle: { color: colors.text, fontSize: 12.5, fontWeight: "600", fontFamily: typography.medium },
   amount: { color: colors.text, fontSize: 12.5, fontWeight: "700", fontFamily: typography.bold, fontVariant: ["tabular-nums"] },
   body: { color: colors.textSecondary, fontSize: 12, lineHeight: 19, fontFamily: typography.body },
+  galleryRow: { gap: spacing.md, paddingRight: spacing.md },
+  galleryImage: {
+    width: 210,
+    height: 210,
+    borderRadius: 16,
+    backgroundColor: colors.surfaceMuted,
+  },
 });
